@@ -3,10 +3,21 @@
     <body>
         <block name="link-preload">
             <arguments>
+                <argument name="scripts" xsi:type="array">
+                    <item name="jquery" xsi:type="boolean">false</item>
+                    <item name="mage-dataPost" xsi:type="boolean">false</item>
+                    <item name="mage-bootstrap" xsi:type="boolean">false</item>
+                </argument>
                 <argument name="styles" xsi:type="array">
                     <item name="styles" xsi:type="string">css/styles.css</item>
                 </argument>
             </arguments>
         </block>
+
+        <referenceBlock name="linkpreload" remove="true"/>
+
+        <referenceBlock name="before.body.end">
+            <block name="linkpreload.hyva" template="Yireo_LinkPreload::hyva/script.phtml" ifconfig="system/yireo_linkpreload/use_cookie"/>
+        </referenceBlock>
     </body>
 </page>
