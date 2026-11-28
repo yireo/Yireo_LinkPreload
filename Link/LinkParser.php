@@ -93,25 +93,28 @@ class LinkParser
 
         $maxLinks = $this->config->getMaxLinks();
         $maxLength = $this->config->getMaxHeaderLength();
+        $existingValue = implode(', ', $this->getExistingLinkHeaderValues($response));
         $entries = [];
-        $length = 0;
+        $count = (int)preg_match_all('/<[^>]*>/', $existingValue);
+        $length = strlen($existingValue);
 
         foreach ($this->getPrioritizedLinks() as $link) {
-            if ($maxLinks > 0 && count($entries) >= $maxLinks) {
+            if ($maxLinks > 0 && $count >= $maxLinks) {
                 break;
             }
 
-            $entry = '<'.$this->formatHeaderUrl($link->getUrl()).'>; rel="preload"; as="'.$link->getType().'"';
-            if ($link->getCrossorigin() !== '') {
-                $entry .= '; crossorigin="'.$link->getCrossorigin().'"';
+            $entry = $link->getHeader();
+            if ($existingValue !== '' && str_contains($existingValue, substr($entry, 0, strpos($entry, '>') + 1))) {
+                continue;
             }
 
-            $newLength = $length + strlen($entry) + (empty($entries) ? 0 : 2);
+            $newLength = $length + strlen($entry) + ($length === 0 ? 0 : 2);
             if ($maxLength > 0 && $newLength > $maxLength) {
                 break;
             }
 
             $entries[] = $entry;
+            $count++;
             $length = $newLength;
         }
 
@@ -119,7 +122,34 @@ class LinkParser
             return;
         }
 
+        if ($existingValue !== '') {
+            array_unshift($entries, $existingValue);
+        }
+
         $response->setHeader('Link', implode(', ', $entries), true);
+    }
+
+    /**
+     * @param HttpResponse $response
+     * @return string[]
+     */
+    private function getExistingLinkHeaderValues(HttpResponse $response): array
+    {
+        $header = $response->getHeader('Link');
+        if (!$header) {
+            return [];
+        }
+
+        $headers = $header instanceof \ArrayIterator ? iterator_to_array($header) : [$header];
+        $values = [];
+        foreach ($headers as $existingHeader) {
+            $value = trim((string)$existingHeader->getFieldValue(), " \f\n\r\t\v\0");
+            if ($value !== '') {
+                $values[] = $value;
+            }
+        }
+
+        return $values;
     }
 
     /**
@@ -149,15 +179,6 @@ class LinkParser
     }
 
     /**
-     * @param string $url
-     * @return string
-     */
-    private function formatHeaderUrl(string $url): string
-    {
-        return str_replace([',', ';'], ['%2C', '%3B'], $url);
-    }
-
-    /**
      * @param HttpResponse $response
      */
     private function processBody(HttpResponse $response)
@@ -176,9 +197,6 @@ class LinkParser
             }
 
             $createTag = '<link rel="preload" as="'.$link->getType().'"';
-            if ($link->getType() === 'font') {
-                $createTag .= ' crossorigin="anonymous"';
-            }
             $createTag .= ' href="'.htmlspecialchars($link->getUrl(), ENT_QUOTES).'"';
             if ($link->getIntegrity() !== '') {
                 $createTag .= ' integrity="'.htmlspecialchars($link->getIntegrity(), ENT_QUOTES).'"';
@@ -389,6 +407,18 @@ class LinkParser
             return;
         }
 
+        foreach ($this->links as $key => $existingLink) {
+            if ($key === $id || $existingLink->getUrl() !== $link) {
+                continue;
+            }
+
+            if ($originalTag !== '') {
+                return;
+            }
+
+            unset($this->links[$key]);
+        }
+
         $this->links[$id] = new Link($link, $type, $originalTag, $integrity, $crossorigin);
     }
 
@@ -470,21 +500,14 @@ class LinkParser
             return $link;
         }
 
-        if (preg_match('/^(http|https):\/\//', $link) || preg_match('/^\/\//', $link)) {
-            if (str_starts_with($link, $baseUrl)) {
-                $link = '/'.ltrim(substr($link, strlen($baseUrl)), '/');
-            }
-
-            return $link;
-        }
-
         $scheme = parse_url($link, PHP_URL_SCHEME);
         if (!in_array($scheme, ['http', 'https'])) {
             return '';
         }
 
-        if (strpos($link, $baseUrl) === 0) {
-            $link = '/'.ltrim(substr($link, strlen($baseUrl)), '/');
+        if (str_starts_with($link, $baseUrl)) {
+            $basePath = rtrim((string)parse_url($baseUrl, PHP_URL_PATH), '/');
+            $link = $basePath.'/'.ltrim(substr($link, strlen($baseUrl)), '/');
         }
 
         return $link;

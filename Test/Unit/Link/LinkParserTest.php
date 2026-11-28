@@ -2,8 +2,10 @@
 
 namespace Yireo\LinkPreload\Test\Unit\Link;
 
+use Laminas\Http\Header\GenericHeader;
 use Magento\Framework\App\Response\Http as HttpResponse;
 use Magento\Framework\View\Asset\Repository;
+use Magento\Framework\View\Element\Text;
 use Magento\Framework\View\LayoutInterface;
 use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
@@ -314,6 +316,304 @@ class LinkParserTest extends TestCase
         $this->assertSame('</static/a.js>; rel="preload"; as="script"; crossorigin="anonymous"', $this->header);
     }
 
+    public function testStylesheetsAreAddedWhenCriticalCssIsDisabled()
+    {
+        $body = $this->parse(
+            '<link rel="stylesheet" href="/static/a.css" />'
+            . '<link rel="stylesheet" href="/static/high.css" fetchpriority="high" />'
+            . '<link rel="stylesheet" href="/static/low.css" fetchpriority="low" />',
+            criticalEnabled: false
+        );
+
+        $this->assertSame(
+            '</static/a.css>; rel="preload"; as="style", </static/high.css>; rel="preload"; as="style"',
+            $this->header
+        );
+        $this->assertStringContainsString('<link rel="preload" as="style" href="/static/a.css" />', $body);
+        $this->assertStringNotContainsString('low.css', $this->getPreloadTags($body));
+    }
+
+    public function testStylesheetsAreSkippedWhenCriticalCssIsEnabled()
+    {
+        $body = $this->parse('<link rel="stylesheet" href="/static/a.css" />', criticalEnabled: true);
+
+        $this->assertSame('', $this->header);
+        $this->assertSame('', $this->getPreloadTags($body));
+    }
+
+    public function testImagesAreAddedUnlessLazyWhenNotSkipped()
+    {
+        $html = '<!doctype html><html><head><title>T</title></head><body>'
+            . '<img src="/media/a.png" alt="" /><img src="/media/lazy.png" loading="lazy" alt="" />'
+            . '</body></html>';
+        $body = $this->parse('', $html, skipImages: false);
+
+        $this->assertSame('</media/a.png>; rel="preload"; as="image"', $this->header);
+        $this->assertSame('<link rel="preload" as="image" href="/media/a.png" />', $this->getPreloadTags($body));
+    }
+
+    public function testImagesAreSkippedWhenConfigured()
+    {
+        $html = '<!doctype html><html><head><title>T</title></head><body><img src="/media/a.png" alt="" /></body></html>';
+        $this->parse('', $html, skipImages: true);
+
+        $this->assertSame('', $this->header);
+    }
+
+    public function testLayoutLinksAreAdded()
+    {
+        $body = $this->parse('', layoutData: [
+            'scripts' => ['my-script' => 'js/a.js'],
+            'fonts' => ['my-font' => 'fonts/a.woff2'],
+            'images' => ['my-image' => 'images/a.png'],
+            'styles' => ['my-style' => 'css/a.css'],
+        ]);
+
+        $prefix = '/static/frontend/Magento/luma/en_US/';
+        $this->assertSame(
+            '<' . $prefix . 'js/a.js>; rel="preload"; as="script", '
+            . '<' . $prefix . 'fonts/a.woff2>; rel="preload"; as="font"; crossorigin="anonymous", '
+            . '<' . $prefix . 'images/a.png>; rel="preload"; as="image", '
+            . '<' . $prefix . 'css/a.css>; rel="preload"; as="style"',
+            $this->header
+        );
+        $this->assertStringContainsString(
+            '<link rel="preload" as="font" href="' . $prefix . 'fonts/a.woff2" crossorigin="anonymous" />',
+            $body
+        );
+        $this->assertSame(4, substr_count($this->getPreloadTags($body), 'rel="preload"'));
+    }
+
+    public function testFontHeaderContainsCrossorigin()
+    {
+        $this->parse('', layoutData: ['fonts' => ['my-font' => 'fonts/a.woff2']]);
+
+        $this->assertStringContainsString('as="font"; crossorigin="anonymous"', $this->header);
+    }
+
+    public function testLayoutLinksArePrioritizedInHeader()
+    {
+        $this->parse(
+            '<script type="text/javascript" src="/static/a.js"></script>',
+            maxLinks: 1,
+            layoutData: ['fonts' => ['my-font' => 'fonts/a.woff2']]
+        );
+
+        $this->assertStringContainsString('fonts/a.woff2', $this->header);
+        $this->assertStringNotContainsString('/static/a.js', $this->header);
+    }
+
+    public function testLayoutLinkSetToFalseRemovesLinkByUrlEnding()
+    {
+        $body = $this->parse(
+            '<script type="text/javascript" src="/static/version1/Vendor_Module/js/remove.js"></script>'
+            . '<script type="text/javascript" src="/static/keep.js"></script>',
+            layoutData: ['scripts' => ['Vendor_Module/js/remove.js' => false]]
+        );
+
+        $this->assertSame('</static/keep.js>; rel="preload"; as="script"', $this->header);
+        $this->assertStringNotContainsString('remove.js', $this->getPreloadTags($body));
+    }
+
+    public function testLayoutLinkSetToFalseRemovesLinkById()
+    {
+        $this->parse('', layoutData: [
+            'scripts' => ['jquery' => 'jquery.js'],
+            'styles' => ['jquery' => false],
+        ]);
+
+        $this->assertSame('', $this->header);
+    }
+
+    public function testUrlFromHtmlAndLayoutIsAddedOnce()
+    {
+        $prefix = 'https://example.com/static/frontend/Magento/luma/en_US/';
+        $body = $this->parse(
+            '<link rel="stylesheet" href="' . $prefix . 'css/styles.css" />',
+            criticalEnabled: false,
+            layoutData: ['styles' => ['styles' => 'css/styles.css']]
+        );
+
+        $this->assertSame(
+            '</static/frontend/Magento/luma/en_US/css/styles.css>; rel="preload"; as="style"',
+            $this->header
+        );
+        $this->assertSame(1, substr_count($this->getPreloadTags($body), 'css/styles.css'));
+    }
+
+    public function testSameUrlWithDifferentNotationIsAddedOnce()
+    {
+        $body = $this->parse(
+            '<script type="text/javascript" src="/static/a.js"></script>'
+            . '<script type="text/javascript" src="https://example.com/static/a.js"></script>'
+        );
+
+        $this->assertSame('</static/a.js>; rel="preload"; as="script"', $this->header);
+        $this->assertSame(1, substr_count($this->getPreloadTags($body), '/static/a.js'));
+    }
+
+    public function testBaseUrlWithSubdirectoryKeepsPath()
+    {
+        $this->parse(
+            '<script type="text/javascript" src="https://example.com/shop/static/a.js"></script>',
+            baseUrl: 'https://example.com/shop/'
+        );
+
+        $this->assertSame('</shop/static/a.js>; rel="preload"; as="script"', $this->header);
+    }
+
+    public function testBaseUrlWithStoreCodeKeepsPath()
+    {
+        $this->parse(
+            '<script type="text/javascript" src="https://example.com/default/static/a.js"></script>',
+            baseUrl: 'https://example.com/default/'
+        );
+
+        $this->assertSame('</default/static/a.js>; rel="preload"; as="script"', $this->header);
+    }
+
+    public function testBaseUrlWithSubdirectoryKeepsPathForLayoutLinks()
+    {
+        $this->parse('', layoutData: ['scripts' => ['a' => 'js/a.js']], baseUrl: 'https://example.com/shop/');
+
+        $this->assertSame(
+            '</shop/static/frontend/Magento/luma/en_US/js/a.js>; rel="preload"; as="script"',
+            $this->header
+        );
+    }
+
+    public function testProtocolRelativeUrlIsKept()
+    {
+        $this->parse('<script type="text/javascript" src="//cdn.example.org/a.js"></script>');
+
+        $this->assertSame('<//cdn.example.org/a.js>; rel="preload"; as="script"', $this->header);
+    }
+
+    /**
+     * @dataProvider getSkippedUrls
+     */
+    public function testUnsupportedUrlIsSkipped(string $src)
+    {
+        $body = $this->parse('<script type="text/javascript" src="' . $src . '"></script>');
+
+        $this->assertSame('', $this->header);
+        $this->assertSame('', $this->getPreloadTags($body));
+    }
+
+    public static function getSkippedUrls(): array
+    {
+        return [
+            'relative without slash' => ['static/a.js'],
+            'data url' => ['data:text/javascript,alert(1)'],
+            'ftp url' => ['ftp://example.com/a.js'],
+            'empty' => [''],
+        ];
+    }
+
+    public function testBodyLargerThanMaximumIsIgnored()
+    {
+        $html = '<!doctype html><html><head><title>T</title>'
+            . '<script type="text/javascript" src="/static/a.js"></script></head><body>'
+            . str_repeat('x', 2097152) . '</body></html>';
+        $body = $this->parse('', $html);
+
+        $this->assertSame('', $this->header);
+        $this->assertSame($html, $body);
+    }
+
+    public function testResponseWithoutLinksIsUnchanged()
+    {
+        $html = '<!doctype html><html><head><title>T</title></head><body></body></html>';
+        $body = $this->parse('', $html);
+
+        $this->assertSame('', $this->header);
+        $this->assertSame($html, $body);
+    }
+
+    public function testTagsAreInsertedAfterHeadWithAttributesWithoutTitle()
+    {
+        $html = '<!doctype html><html><head lang="en">'
+            . '<script type="text/javascript" src="/static/a.js"></script></head><body></body></html>';
+        $body = $this->parse('', $html);
+
+        $this->assertStringContainsString(
+            "<head lang=\"en\">\n" . '<link rel="preload" as="script" href="/static/a.js" />',
+            $body
+        );
+    }
+
+    public function testFirstEntryLongerThanMaximumHeaderLengthSetsNoHeader()
+    {
+        $body = $this->parse(
+            '<script type="text/javascript" src="/static/a.js"></script>',
+            maxHeaderLength: 10
+        );
+
+        $this->assertSame('', $this->header);
+        $this->assertStringContainsString('<link rel="preload" as="script" href="/static/a.js" />', $body);
+    }
+
+    public function testExistingLinkHeaderIsKept()
+    {
+        $this->parse(
+            '<script type="text/javascript" src="/static/a.js"></script>',
+            existingLinkHeader: '<https://example.org>; rel="preconnect"'
+        );
+
+        $this->assertSame(
+            '<https://example.org>; rel="preconnect", </static/a.js>; rel="preload"; as="script"',
+            $this->header
+        );
+    }
+
+    public function testExistingLinkHeaderCountsTowardsMaximumNumberOfLinks()
+    {
+        $this->parse(
+            '<script type="text/javascript" src="/static/a.js"></script>'
+            . '<script type="text/javascript" src="/static/b.js"></script>',
+            maxLinks: 2,
+            existingLinkHeader: '<https://example.org>; rel="preconnect"'
+        );
+
+        $this->assertSame(
+            '<https://example.org>; rel="preconnect", </static/a.js>; rel="preload"; as="script"',
+            $this->header
+        );
+    }
+
+    public function testExistingLinkHeaderCountsTowardsMaximumHeaderLength()
+    {
+        $existing = '<https://example.org>; rel="preconnect"';
+        $entry = '</static/a.js>; rel="preload"; as="script"';
+        $this->parse(
+            '<script type="text/javascript" src="/static/a.js"></script>'
+            . '<script type="text/javascript" src="/static/b.js"></script>',
+            maxHeaderLength: strlen($existing) + 2 + strlen($entry),
+            existingLinkHeader: $existing
+        );
+
+        $this->assertSame($existing . ', ' . $entry, $this->header);
+    }
+
+    public function testUrlInExistingLinkHeaderIsNotRepeated()
+    {
+        $existing = '</static/a.js>; rel="preload"; as="script"';
+        $this->parse(
+            '<script type="text/javascript" src="/static/a.js"></script>'
+            . '<script type="text/javascript" src="/static/b.js"></script>',
+            existingLinkHeader: $existing
+        );
+
+        $this->assertSame($existing . ', </static/b.js>; rel="preload"; as="script"', $this->header);
+    }
+
+    public function testExistingLinkHeaderIsUntouchedWithoutNewLinks()
+    {
+        $this->parse('', existingLinkHeader: '<https://example.org>; rel="preconnect"');
+
+        $this->assertSame('', $this->header);
+    }
+
     private function getPreloadTags(string $body): string
     {
         preg_match_all('#<link rel="preload"[^>]*>#', $body, $matches);
@@ -325,7 +625,11 @@ class LinkParserTest extends TestCase
         ?string $html = null,
         int $maxLinks = 0,
         int $maxHeaderLength = 0,
-        bool $criticalEnabled = true
+        bool $criticalEnabled = true,
+        bool $skipImages = true,
+        array $layoutData = [],
+        string $baseUrl = 'https://example.com/',
+        ?string $existingLinkHeader = null
     ): string {
         $html = $html ?? '<html><head><title>T</title>' . $scriptTag . '</head><body></body></html>';
         $this->header = '';
@@ -334,6 +638,15 @@ class LinkParserTest extends TestCase
         $response = $this->createStub(HttpResponse::class);
         $response->method('getContent')->willReturn($html);
         $response->method('getBody')->willReturn($html);
+        $response->method('getHeader')->willReturnCallback(
+            function (string $name) use ($existingLinkHeader) {
+                if ($name !== 'Link' || $existingLinkHeader === null) {
+                    return false;
+                }
+
+                return new GenericHeader('Link', $existingLinkHeader);
+            }
+        );
         $result = $html;
         $response->method('setBody')->willReturnCallback(
             function (string $body) use (&$result, $response) {
@@ -352,21 +665,28 @@ class LinkParserTest extends TestCase
 
         $config = $this->createStub(Config::class);
         $config->method('isCriticalEnabled')->willReturn($criticalEnabled);
-        $config->method('skipImages')->willReturn(true);
+        $config->method('skipImages')->willReturn($skipImages);
         $config->method('getMaxLinks')->willReturn($maxLinks);
         $config->method('getMaxHeaderLength')->willReturn($maxHeaderLength);
 
         $store = $this->createStub(Store::class);
-        $store->method('getBaseUrl')->willReturn('https://example.com/');
+        $store->method('getBaseUrl')->willReturn($baseUrl);
         $storeManager = $this->createStub(StoreManagerInterface::class);
         $storeManager->method('getStore')->willReturn($store);
 
-        $parser = new LinkParser(
-            $config,
-            $storeManager,
-            $this->createStub(LayoutInterface::class),
-            $this->createStub(Repository::class)
+        $layout = $this->createStub(LayoutInterface::class);
+        if (!empty($layoutData)) {
+            $block = $this->createStub(Text::class);
+            $block->method('getData')->willReturnCallback(fn ($key = '') => $layoutData[$key] ?? null);
+            $layout->method('getBlock')->willReturnCallback(fn (string $name) => $name === 'link-preload' ? $block : false);
+        }
+
+        $assetRepository = $this->createStub(Repository::class);
+        $assetRepository->method('getUrlWithParams')->willReturnCallback(
+            fn (string $fileId) => $baseUrl . 'static/frontend/Magento/luma/en_US/' . $fileId
         );
+
+        $parser = new LinkParser($config, $storeManager, $layout, $assetRepository);
         $parser->parse($response);
 
         return $result;

@@ -22,21 +22,25 @@ class SubresourceIntegrityTest extends TestCase
             . '<script type="text/javascript" src="' . $this->getBaseUrl() . 'static/plain.js"></script>'
         );
 
+        $basePath = rtrim((string)parse_url($this->getBaseUrl(), PHP_URL_PATH), '/');
         $body = (string)$response->getBody();
         $this->assertStringContainsString(
-            '<link rel="preload" as="script" href="/static/requirejs/require.js"'
+            '<link rel="preload" as="script" href="' . $basePath . '/static/requirejs/require.js"'
             . ' integrity="sha256-abc" crossorigin="anonymous" />',
             $body
         );
-        $this->assertStringContainsString('<link rel="preload" as="script" href="/static/plain.js" />', $body);
+        $this->assertStringContainsString(
+            '<link rel="preload" as="script" href="' . $basePath . '/static/plain.js" />',
+            $body
+        );
 
         $linkHeader = $response->getHeader('Link')->getFieldValue();
         $links = explode(', ', $linkHeader);
         $this->assertContains(
-            '</static/requirejs/require.js>; rel="preload"; as="script"; crossorigin="anonymous"',
+            '<' . $basePath . '/static/requirejs/require.js>; rel="preload"; as="script"; crossorigin="anonymous"',
             $links
         );
-        $this->assertContains('</static/plain.js>; rel="preload"; as="script"', $links);
+        $this->assertContains('<' . $basePath . '/static/plain.js>; rel="preload"; as="script"', $links);
         $this->assertStringNotContainsString('integrity', $linkHeader);
     }
 

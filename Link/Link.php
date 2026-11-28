@@ -48,7 +48,7 @@ class Link
         $this->type = $type;
         $this->originalHtml = $originalHtml;
         $this->integrity = $integrity;
-        $this->crossorigin = $crossorigin;
+        $this->crossorigin = $crossorigin === '' && $type === 'font' ? 'anonymous' : $crossorigin;
     }
 
     /**
@@ -96,17 +96,12 @@ class Link
      */
     public function getHeader(): string
     {
-        $newValue = [
-            '<' . $this->getUrl() . '>',
-            'rel=preload',
-            'as=' . $this->getType(),
-            'nopush',
-        ];
-
-        if ($this->getType() === 'font') {
-            $newValue[] = 'crossorigin=anonymous';
+        $url = str_replace([',', ';'], ['%2C', '%3B'], $this->getUrl());
+        $header = '<'.$url.'>; rel="preload"; as="'.$this->getType().'"';
+        if ($this->getCrossorigin() !== '') {
+            $header .= '; crossorigin="'.$this->getCrossorigin().'"';
         }
 
-        return implode('; ', $newValue);
+        return $header;
     }
 }
