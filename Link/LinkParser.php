@@ -104,7 +104,7 @@ class LinkParser
             }
 
             $entry = $link->getHeader();
-            if ($existingValue !== '' && str_contains($existingValue, substr($entry, 0, strpos($entry, '>') + 1))) {
+            if ($existingValue !== '' && str_contains($existingValue, strstr($entry, '>', true).'>')) {
                 continue;
             }
 
