@@ -3,6 +3,7 @@
 namespace Yireo\LinkPreload\Test\Integration;
 
 use Magento\Framework\App\Response\Http;
+use Magento\Framework\View\Element\AbstractBlock;
 use Magento\Framework\View\LayoutInterface;
 use Yireo\LinkPreload\Link\LinkParser;
 
@@ -18,7 +19,7 @@ class LayoutTest extends AbstractTestCase
         $this->dispatch('/');
 
         $block = $this->getLayout()->getBlock('link-preload');
-        $this->assertNotFalse($block, 'Block "link-preload" not found');
+        $this->assertInstanceOf(AbstractBlock::class, $block, 'Block "link-preload" not found');
         $this->assertSame(
             ['jquery' => 'jquery.js', 'mage-dataPost' => 'mage/dataPost.js', 'mage-bootstrap' => 'mage/bootstrap.js'],
             $block->getData('scripts')
@@ -64,7 +65,7 @@ class LayoutTest extends AbstractTestCase
         $layout = $this->loadHyvaLayout();
 
         $block = $layout->getBlock('link-preload');
-        $this->assertNotFalse($block, 'Block "link-preload" not found');
+        $this->assertInstanceOf(AbstractBlock::class, $block, 'Block "link-preload" not found');
         $this->assertSame(
             ['jquery' => false, 'mage-dataPost' => false, 'mage-bootstrap' => false],
             $block->getData('scripts')
@@ -73,7 +74,7 @@ class LayoutTest extends AbstractTestCase
 
         $this->assertFalse($layout->getBlock('linkpreload'));
         $cookieBlock = $layout->getBlock('linkpreload.hyva');
-        $this->assertNotFalse($cookieBlock, 'Block "linkpreload.hyva" not found');
+        $this->assertInstanceOf(AbstractBlock::class, $cookieBlock, 'Block "linkpreload.hyva" not found');
         $this->assertSame('before.body.end', $layout->getParentName('linkpreload.hyva'));
         $this->assertStringContainsString(
             "document.cookie = 'linkpreload=1; path=/; SameSite=Lax'",
