@@ -2,7 +2,9 @@
 
 namespace Yireo\LinkPreload\Test\Integration;
 
+use Magento\Framework\App\Request\Http as HttpRequest;
 use Magento\Framework\App\Response\Http as HttpResponse;
+use Magento\Framework\Module\ModuleListInterface;
 use Magento\TestFramework\Helper\Bootstrap;
 use PHPUnit\Framework\TestCase;
 use Yireo\LinkPreload\Plugin\ResponsePlugin;
@@ -119,13 +121,164 @@ class ResponsePluginTest extends TestCase
         $this->assertLessThanOrEqual(60, strlen($header));
     }
 
-    private function send(string $body, ?string $contentType = null): HttpResponse
+    /**
+     * @magentoAppArea frontend
+     * @magentoAdminConfigFixture system/yireo_linkpreload/enabled 0
+     */
+    public function testDisabledModuleDoesNotModifyResponse()
+    {
+        $html = $this->getHtml(self::SCRIPTS);
+        $response = $this->send($html);
+
+        $this->assertSame($html, (string)$response->getBody());
+        $this->assertSame('', $this->getLinkHeader($response));
+    }
+
+    /**
+     * @magentoAppArea frontend
+     * @magentoAdminConfigFixture system/yireo_linkpreload/enabled 1
+     */
+    public function testRedirectIsNotModified()
+    {
+        $html = $this->getHtml(self::SCRIPTS);
+        $response = $this->send($html, null, fn (HttpResponse $response) => $response->setRedirect('/foobar'));
+
+        $this->assertSame($html, (string)$response->getBody());
+        $this->assertSame('', $this->getLinkHeader($response));
+    }
+
+    /**
+     * @magentoAppArea frontend
+     * @magentoAppIsolation enabled
+     * @magentoAdminConfigFixture system/yireo_linkpreload/enabled 1
+     */
+    public function testAjaxRequestIsNotModified()
+    {
+        Bootstrap::getObjectManager()->get(HttpRequest::class)->setParam('isAjax', 1);
+
+        $html = $this->getHtml(self::SCRIPTS);
+        $response = $this->send($html);
+
+        $this->assertSame($html, (string)$response->getBody());
+        $this->assertSame('', $this->getLinkHeader($response));
+    }
+
+    /**
+     * @magentoAppArea frontend
+     * @magentoAppIsolation enabled
+     * @magentoAdminConfigFixture system/yireo_linkpreload/enabled 1
+     * @magentoAdminConfigFixture system/yireo_linkpreload/use_cookie 1
+     */
+    public function testResponseIsNotModifiedWhenCookieIsSet()
+    {
+        $_COOKIE['linkpreload'] = '1';
+
+        try {
+            $html = $this->getHtml(self::SCRIPTS);
+            $response = $this->send($html);
+        } finally {
+            unset($_COOKIE['linkpreload']);
+        }
+
+        $this->assertSame($html, (string)$response->getBody());
+        $this->assertSame('', $this->getLinkHeader($response));
+    }
+
+    /**
+     * @magentoAppArea frontend
+     * @magentoAppIsolation enabled
+     * @magentoAdminConfigFixture system/yireo_linkpreload/enabled 1
+     * @magentoAdminConfigFixture system/yireo_linkpreload/use_cookie 1
+     */
+    public function testResponseIsModifiedWhenCookieIsMissing()
+    {
+        unset($_COOKIE['linkpreload']);
+        $response = $this->send($this->getHtml(self::SCRIPTS));
+
+        $this->assertStringContainsString('/static/a.js', $this->getLinkHeader($response));
+    }
+
+    /**
+     * @magentoAppArea frontend
+     * @magentoAdminConfigFixture system/yireo_linkpreload/enabled 1
+     */
+    public function testExistingLinkHeaderIsKept()
+    {
+        $response = $this->send(
+            $this->getHtml(self::SCRIPTS),
+            null,
+            fn (HttpResponse $response) => $response->setHeader('Link', '<https://example.org>; rel="preconnect"')
+        );
+
+        $header = $this->getLinkHeader($response);
+        $this->assertStringStartsWith('<https://example.org>; rel="preconnect", ', $header);
+        $this->assertStringContainsString('</static/a.js>; rel="preload"; as="script"', $header);
+    }
+
+    /**
+     * @magentoAppArea frontend
+     * @magentoAdminConfigFixture system/yireo_linkpreload/enabled 1
+     * @magentoAdminConfigFixture dev/css/use_css_critical_path 1
+     */
+    public function testStylesheetsAreSkippedWhenCriticalCssIsEnabled()
+    {
+        $response = $this->send($this->getHtml('<link rel="stylesheet" href="/static/a.css" />' . self::SCRIPTS));
+
+        $this->assertStringNotContainsString('/static/a.css', $this->getLinkHeader($response));
+        $this->assertStringNotContainsString('as="style"', $this->getPreloadTags($response));
+    }
+
+    /**
+     * @magentoAppArea frontend
+     * @magentoAdminConfigFixture system/yireo_linkpreload/enabled 1
+     * @magentoAdminConfigFixture dev/css/use_css_critical_path 0
+     */
+    public function testStylesheetsAreAddedWhenCriticalCssIsDisabled()
+    {
+        $response = $this->send($this->getHtml('<link rel="stylesheet" href="/static/a.css" />'));
+
+        $this->assertSame('</static/a.css>; rel="preload"; as="style"', $this->getLinkHeader($response));
+    }
+
+    /**
+     * @magentoAppArea frontend
+     * @magentoAdminConfigFixture system/yireo_linkpreload/enabled 1
+     * @magentoAdminConfigFixture system/yireo_linkpreload/skip_images 0
+     */
+    public function testImagesAreAddedWhenNotSkipped()
+    {
+        if (Bootstrap::getObjectManager()->get(ModuleListInterface::class)->has('Yireo_Webp2')) {
+            $this->markTestSkipped('Images are always skipped when Yireo_Webp2 is installed');
+        }
+
+        $response = $this->send($this->getHtml('<img src="/media/a.png" alt="" />'));
+
+        $this->assertSame('</media/a.png>; rel="preload"; as="image"', $this->getLinkHeader($response));
+    }
+
+    /**
+     * @magentoAppArea frontend
+     * @magentoAdminConfigFixture system/yireo_linkpreload/enabled 1
+     * @magentoAdminConfigFixture system/yireo_linkpreload/skip_images 1
+     */
+    public function testImagesAreSkippedByDefault()
+    {
+        $response = $this->send($this->getHtml('<img src="/media/a.png" alt="" />'));
+
+        $this->assertSame('', $this->getLinkHeader($response));
+    }
+
+    private function send(string $body, ?string $contentType = null, ?callable $prepare = null): HttpResponse
     {
         $objectManager = Bootstrap::getObjectManager();
         $response = $objectManager->create(HttpResponse::class);
         $response->setBody($body);
         if ($contentType !== null) {
             $response->setHeader('Content-Type', $contentType, true);
+        }
+
+        if ($prepare !== null) {
+            $prepare($response);
         }
 
         $objectManager->get(ResponsePlugin::class)->beforeSendResponse($response);

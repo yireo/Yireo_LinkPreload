@@ -117,7 +117,7 @@ class HeaderTest extends AbstractTestCase
             }
 
             if ($linkParamName === 'as') {
-                $this->assertContains($linkParamValue, ['style', 'script', 'font']);
+                $this->assertContains($linkParamValue, ['style', 'script', 'font', 'image']);
             }
         }
     }
