@@ -2,7 +2,6 @@
 
 namespace Yireo\LinkPreload\Link;
 
-use Magento\Framework\App\Request\Http as HttpRequest;
 use Magento\Framework\App\Response\Http as HttpResponse;
 use Yireo\LinkPreload\Config\Config;
 
@@ -13,11 +12,9 @@ class ResponseChecker
 {
     /**
      * @param Config $config
-     * @param HttpRequest $request
      */
     public function __construct(
-        private readonly Config $config,
-        private readonly HttpRequest $request
+        private readonly Config $config
     ) {
     }
 
@@ -32,10 +29,6 @@ class ResponseChecker
         }
 
         if ($response->isRedirect()) {
-            return false;
-        }
-
-        if ($this->request->isAjax()) {
             return false;
         }
 

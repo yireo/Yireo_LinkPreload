@@ -111,11 +111,15 @@ This module also ships with a setting **Use Cookie**. Keep it disabled unless yo
 When the cookie `linkpreload` is set to `1`, the `Link` header of this module is not sent. Note that on pages rendered via the XML layout (and therefore on pages served from the Full Page Cache), the `<link rel="preload">` tags in the HTML are still there: Only the `Link` header is stripped.
 
 ### Full Page Cache
-The `Link` header and the `<link rel="preload">` tags are added as soon as Magento renders the XML layout into the response, which happens before the built-in Full Page Cache saves the page. Because of this, a page that is served from the Full Page Cache contains the same preloads (including the resources added via the XML layout) as the uncached page, without the HTML being parsed again.
+The `Link` header and the `<link rel="preload">` tags are added as soon as Magento renders the XML layout into the response, which happens before the built-in Full Page Cache saves the page. Because of this, a page that is served from the built-in Full Page Cache contains the same preloads (including the resources added via the XML layout) as the uncached page, without the HTML being parsed again. For the same reason, preloads are also added to XML layout pages that are rendered during an AJAX request: The built-in Full Page Cache does not distinguish between AJAX and regular requests.
 
 After installing or upgrading this module, flush the Full Page Cache, so that pages that were cached without preloads are regenerated:
 
     bin/magento cache:clean full_page
+
+Cached pages keep their preloads. Therefore, after changing the settings of this module (**Enabled**, **Skip Images**, **Maximum Links**, **Maximum Header Length** or critical CSS), flush the Full Page Cache as well.
+
+With Varnish (or another reverse proxy) in front of Magento, the cookie `linkpreload` is only applied to responses that actually reach Magento. Pages that are served from the cache of the reverse proxy are not filtered per request.
 
 ## Notes
 ### RequireJS is not covered

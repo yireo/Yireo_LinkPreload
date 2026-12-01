@@ -3,6 +3,7 @@
 namespace Yireo\LinkPreload\Plugin;
 
 use Magento\Framework\Stdlib\CookieManagerInterface;
+use Magento\Framework\App\Request\Http as HttpRequest;
 use Magento\Framework\App\Response\Http as HttpResponse;
 use Magento\Framework\App\ResponseInterface;
 use Magento\Framework\Exception\LocalizedException;
@@ -21,6 +22,11 @@ class ResponsePlugin
      * @var Config
      */
     private $config;
+
+    /**
+     * @var HttpRequest
+     */
+    private $request;
 
     /**
      * @var CookieManagerInterface
@@ -44,6 +50,7 @@ class ResponsePlugin
 
     /**
      * @param Config $config
+     * @param HttpRequest $request
      * @param CookieManagerInterface $cookieManager
      * @param ResponseChecker $responseChecker
      * @param LinkParser $linkParser
@@ -51,12 +58,14 @@ class ResponsePlugin
      */
     public function __construct(
         Config $config,
+        HttpRequest $request,
         CookieManagerInterface $cookieManager,
         ResponseChecker $responseChecker,
         LinkParser $linkParser,
         LoggerInterface $logger
     ) {
         $this->config = $config;
+        $this->request = $request;
         $this->cookieManager = $cookieManager;
         $this->responseChecker = $responseChecker;
         $this->linkParser = $linkParser;
@@ -185,6 +194,10 @@ class ResponsePlugin
      */
     private function shouldAddLinkHeader(HttpResponse $response)
     {
+        if ($this->request->isAjax()) {
+            return false;
+        }
+
         if (false === $this->responseChecker->canAddLinks($response)) {
             return false;
         }
