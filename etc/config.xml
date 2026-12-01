@@ -8,6 +8,7 @@
                 <skip_images>1</skip_images>
                 <max_links>30</max_links>
                 <max_header_length>4096</max_header_length>
+                <log_dropped_links>0</log_dropped_links>
             </yireo_linkpreload>
         </system>
     </default>

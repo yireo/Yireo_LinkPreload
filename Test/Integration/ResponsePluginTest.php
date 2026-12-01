@@ -9,6 +9,8 @@ use Magento\Framework\View\Result\PageFactory;
 use Magento\Framework\Module\ModuleListInterface;
 use Magento\TestFramework\Helper\Bootstrap;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
+use Yireo\LinkPreload\Link\LinkParser;
 use Yireo\LinkPreload\Plugin\ResponsePlugin;
 
 class ResponsePluginTest extends TestCase
@@ -180,6 +182,43 @@ class ResponsePluginTest extends TestCase
 
     /**
      * @magentoAppArea frontend
+     * @magentoAdminConfigFixture system/yireo_linkpreload/enabled 1
+     * @magentoAdminConfigFixture system/yireo_linkpreload/max_links 1
+     * @magentoAdminConfigFixture system/yireo_linkpreload/max_header_length 0
+     * @magentoAdminConfigFixture system/yireo_linkpreload/log_dropped_links 1
+     */
+    public function testDroppedLinksAreLogged()
+    {
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects($this->once())->method('info')->with(
+            $this->logicalAnd(
+                $this->stringContains('2 link(s) dropped'),
+                $this->stringContains('limit: max_links=1')
+            )
+        );
+
+        $this->sendWithLogger($this->getHtml(self::SCRIPTS), $logger);
+    }
+
+    /**
+     * @magentoAppArea frontend
+     * @magentoAdminConfigFixture system/yireo_linkpreload/enabled 1
+     * @magentoAdminConfigFixture system/yireo_linkpreload/max_links 1
+     * @magentoAdminConfigFixture system/yireo_linkpreload/max_header_length 0
+     */
+    public function testDroppedLinksAreNotLoggedByDefault()
+    {
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects($this->never())->method('info');
+
+        $header = $this->getLinkHeader($this->sendWithLogger($this->getHtml(self::SCRIPTS), $logger));
+
+        $this->assertStringContainsString('/static/a.js', $header);
+        $this->assertStringNotContainsString('/static/b.js', $header);
+    }
+
+    /**
+     * @magentoAppArea frontend
      * @magentoAdminConfigFixture system/yireo_linkpreload/enabled 0
      */
     public function testDisabledModuleDoesNotModifyResponse()
@@ -339,6 +378,18 @@ class ResponsePluginTest extends TestCase
         }
 
         $objectManager->get(ResponsePlugin::class)->beforeSendResponse($response);
+
+        return $response;
+    }
+
+    private function sendWithLogger(string $body, LoggerInterface $logger): HttpResponse
+    {
+        $objectManager = Bootstrap::getObjectManager();
+        $response = $objectManager->create(HttpResponse::class);
+        $response->setBody($body);
+
+        $linkParser = $objectManager->create(LinkParser::class, ['logger' => $logger]);
+        $objectManager->create(ResponsePlugin::class, ['linkParser' => $linkParser])->beforeSendResponse($response);
 
         return $response;
     }

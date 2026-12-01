@@ -3,6 +3,7 @@
 namespace Yireo\LinkPreload\Test\Unit\Link;
 
 use Laminas\Http\Header\GenericHeader;
+use Magento\Framework\App\Request\Http as HttpRequest;
 use Magento\Framework\App\Response\Http as HttpResponse;
 use Magento\Framework\View\Asset\Repository;
 use Magento\Framework\View\Element\Text;
@@ -11,6 +12,7 @@ use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
 use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
 use Yireo\LinkPreload\Config\Config;
 use Yireo\LinkPreload\Link\LinkParser;
 use Yireo\LinkPreload\Plugin\LayoutPlugin;
@@ -18,6 +20,8 @@ use Yireo\LinkPreload\Plugin\LayoutPlugin;
 class LinkParserTest extends TestCase
 {
     private string $header = '';
+
+    private array $logMessages = [];
 
     public function testScriptWithIntegrityGetsIntegrityAndCrossoriginInPreloadTag()
     {
@@ -757,6 +761,92 @@ class LinkParserTest extends TestCase
         $this->assertSame('', $this->header);
     }
 
+    public function testDroppedLinksByMaximumNumberOfLinksAreLogged()
+    {
+        $this->parse(
+            '<script type="text/javascript" src="/static/a.js"></script>'
+            . '<script type="text/javascript" src="/static/b.js"></script>'
+            . '<script type="text/javascript" src="/static/c.js"></script>',
+            maxLinks: 1,
+            logDroppedLinks: true
+        );
+
+        $this->assertSame('</static/a.js>; rel="preload"; as="script"', $this->header);
+        $this->assertCount(1, $this->logMessages);
+        $this->assertStringContainsString('2 link(s) dropped', $this->logMessages[0]);
+        $this->assertStringContainsString('limit: max_links=1', $this->logMessages[0]);
+        $this->assertStringContainsString('path: /some/page)', $this->logMessages[0]);
+    }
+
+    public function testDroppedLinksByMaximumHeaderLengthAreLogged()
+    {
+        $entry = '</static/a.js>; rel="preload"; as="script"';
+        $this->parse(
+            '<script type="text/javascript" src="/static/a.js"></script>'
+            . '<script type="text/javascript" src="/static/b.js"></script>',
+            maxHeaderLength: strlen($entry) + 5,
+            logDroppedLinks: true
+        );
+
+        $this->assertSame($entry, $this->header);
+        $this->assertCount(1, $this->logMessages);
+        $this->assertStringContainsString('1 link(s) dropped', $this->logMessages[0]);
+        $this->assertStringContainsString('limit: max_header_length=' . (strlen($entry) + 5), $this->logMessages[0]);
+        $this->assertStringContainsString('header length: ' . strlen($entry), $this->logMessages[0]);
+    }
+
+    public function testNothingIsLoggedWithoutDroppedLinks()
+    {
+        $this->parse(
+            '<script type="text/javascript" src="/static/a.js"></script>',
+            maxLinks: 5,
+            maxHeaderLength: 4096,
+            logDroppedLinks: true
+        );
+
+        $this->assertSame([], $this->logMessages);
+    }
+
+    public function testDuplicatesOfExistingLinkHeaderAreNotCountedAsDropped()
+    {
+        $this->parse(
+            '<script type="text/javascript" src="/static/a.js"></script>',
+            maxLinks: 1,
+            existingLinkHeader: '</static/a.js>; rel="preload"; as="script"',
+            logDroppedLinks: true
+        );
+
+        $this->assertSame([], $this->logMessages);
+    }
+
+    public function testNothingIsLoggedWhenLoggingIsDisabled()
+    {
+        $this->parse(
+            '<script type="text/javascript" src="/static/a.js"></script>'
+            . '<script type="text/javascript" src="/static/b.js"></script>',
+            maxLinks: 1
+        );
+
+        $this->assertSame('</static/a.js>; rel="preload"; as="script"', $this->header);
+        $this->assertSame([], $this->logMessages);
+    }
+
+    public function testLoggedPathContainsNoQueryStringOrControlCharacters()
+    {
+        $this->parse(
+            '<script type="text/javascript" src="/static/a.js"></script>'
+            . '<script type="text/javascript" src="/static/b.js"></script>',
+            maxLinks: 1,
+            logDroppedLinks: true,
+            requestUri: "/some/\npage?token=secret#hash"
+        );
+
+        $this->assertCount(1, $this->logMessages);
+        $this->assertStringContainsString('path: /some/page)', $this->logMessages[0]);
+        $this->assertStringNotContainsString('secret', $this->logMessages[0]);
+        $this->assertStringNotContainsString("\n", $this->logMessages[0]);
+    }
+
     private function getPreloadTags(string $body): string
     {
         preg_match_all('#<link rel="preload"[^>]*>#', $body, $matches);
@@ -773,7 +863,9 @@ class LinkParserTest extends TestCase
         array $layoutData = [],
         string $baseUrl = 'https://example.com/',
         ?string $existingLinkHeader = null,
-        bool $layoutBuildPending = false
+        bool $layoutBuildPending = false,
+        bool $logDroppedLinks = false,
+        string $requestUri = '/some/page'
     ): string {
         $html = $html ?? '<html><head><title>T</title>' . $scriptTag . '</head><body></body></html>';
         $this->header = '';
@@ -812,6 +904,7 @@ class LinkParserTest extends TestCase
         $config->method('skipImages')->willReturn($skipImages);
         $config->method('getMaxLinks')->willReturn($maxLinks);
         $config->method('getMaxHeaderLength')->willReturn($maxHeaderLength);
+        $config->method('logDroppedLinks')->willReturn($logDroppedLinks);
 
         $store = $this->createStub(Store::class);
         $store->method('getBaseUrl')->willReturn($baseUrl);
@@ -835,7 +928,16 @@ class LinkParserTest extends TestCase
             $layoutPlugin->afterSetBuilder($layout, null);
         }
 
-        $parser = new LinkParser($config, $storeManager, $layout, $assetRepository, $layoutPlugin);
+        $request = $this->createStub(HttpRequest::class);
+        $request->method('getRequestUri')->willReturn($requestUri);
+
+        $this->logMessages = [];
+        $logger = $this->createStub(LoggerInterface::class);
+        $logger->method('info')->willReturnCallback(function ($message) {
+            $this->logMessages[] = (string)$message;
+        });
+
+        $parser = new LinkParser($config, $storeManager, $layout, $assetRepository, $layoutPlugin, $request, $logger);
         $parser->parse($response);
 
         return $result;

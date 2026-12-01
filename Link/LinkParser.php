@@ -3,6 +3,7 @@
 namespace Yireo\LinkPreload\Link;
 
 use Composer\InstalledVersions;
+use Magento\Framework\App\Request\Http as HttpRequest;
 use Magento\Framework\App\Response\Http as HttpResponse;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\View\Asset\Repository;
@@ -10,6 +11,7 @@ use Magento\Framework\View\Element\AbstractBlock;
 use Magento\Framework\View\LayoutInterface;
 use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\DomCrawler\Crawler;
 use Yireo\LinkPreload\Config\Config;
 use Yireo\LinkPreload\Plugin\LayoutPlugin;
@@ -52,6 +54,16 @@ class LinkParser
     private $layoutPlugin;
 
     /**
+     * @var HttpRequest
+     */
+    private $request;
+
+    /**
+     * @var LoggerInterface
+     */
+    private $logger;
+
+    /**
      * @var Link[]
      */
     private $links = [];
@@ -62,19 +74,25 @@ class LinkParser
      * @param LayoutInterface $layout
      * @param Repository $assetRepository
      * @param LayoutPlugin $layoutPlugin
+     * @param HttpRequest $request
+     * @param LoggerInterface $logger
      */
     public function __construct(
         Config $config,
         StoreManagerInterface $storeManager,
         LayoutInterface $layout,
         Repository $assetRepository,
-        LayoutPlugin $layoutPlugin
+        LayoutPlugin $layoutPlugin,
+        HttpRequest $request,
+        LoggerInterface $logger
     ) {
         $this->config = $config;
         $this->storeManager = $storeManager;
         $this->layout = $layout;
         $this->assetRepository = $assetRepository;
         $this->layoutPlugin = $layoutPlugin;
+        $this->request = $request;
+        $this->logger = $logger;
     }
 
     /**
@@ -108,26 +126,35 @@ class LinkParser
         $entries = [];
         $count = (int)preg_match_all('/<[^>]*>/', $existingValue);
         $length = strlen($existingValue);
+        $dropped = 0;
+        $limit = '';
 
         foreach ($this->getPrioritizedLinks() as $link) {
-            if ($maxLinks > 0 && $count >= $maxLinks) {
-                break;
-            }
-
             $entry = $link->getHeader();
             if ($existingValue !== '' && str_contains($existingValue, strstr($entry, '>', true).'>')) {
                 continue;
             }
 
+            if ($limit === '' && $maxLinks > 0 && $count >= $maxLinks) {
+                $limit = 'max_links='.$maxLinks;
+            }
+
             $newLength = $length + strlen($entry) + ($length === 0 ? 0 : 2);
-            if ($maxLength > 0 && $newLength > $maxLength) {
-                break;
+            if ($limit === '' && $maxLength > 0 && $newLength > $maxLength) {
+                $limit = 'max_header_length='.$maxLength;
+            }
+
+            if ($limit !== '') {
+                $dropped++;
+                continue;
             }
 
             $entries[] = $entry;
             $count++;
             $length = $newLength;
         }
+
+        $this->logDroppedLinks($dropped, $limit, $length);
 
         if (empty($entries)) {
             return;
@@ -138,6 +165,28 @@ class LinkParser
         }
 
         $response->setHeader('Link', implode(', ', $entries), true);
+    }
+
+    /**
+     * @param int $dropped
+     * @param string $limit
+     * @param int $length
+     */
+    private function logDroppedLinks(int $dropped, string $limit, int $length)
+    {
+        if ($dropped === 0 || !$this->config->logDroppedLinks()) {
+            return;
+        }
+
+        $path = (string)strtok((string)$this->request->getRequestUri(), '?#');
+        $path = (string)preg_replace('/[\x00-\x1F\x7F]/', '', $path);
+        $this->logger->info(sprintf(
+            'Yireo_LinkPreload: %d link(s) dropped from Link header (limit: %s, header length: %d, path: %s)',
+            $dropped,
+            $limit,
+            $length,
+            substr($path, 0, 255)
+        ));
     }
 
     /**

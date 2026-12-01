@@ -24,6 +24,12 @@ class ConfigTest extends TestCase
         $this->assertTrue($config->isCriticalEnabled());
     }
 
+    public function testLogDroppedLinksIsCastToBoolean()
+    {
+        $this->assertTrue($this->getConfig(['system/yireo_linkpreload/log_dropped_links' => '1'])->logDroppedLinks());
+        $this->assertFalse($this->getConfig(['system/yireo_linkpreload/log_dropped_links' => '0'])->logDroppedLinks());
+    }
+
     public function testMissingValuesAreFalse()
     {
         $config = $this->getConfig([]);
@@ -32,6 +38,7 @@ class ConfigTest extends TestCase
         $this->assertFalse($config->useCookie());
         $this->assertFalse($config->skipImages());
         $this->assertFalse($config->isCriticalEnabled());
+        $this->assertFalse($config->logDroppedLinks());
         $this->assertSame(0, $config->getMaxLinks());
         $this->assertSame(0, $config->getMaxHeaderLength());
     }

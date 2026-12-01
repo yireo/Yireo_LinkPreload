@@ -93,4 +93,12 @@ class Config
     {
         return max(0, (int)$this->scopeConfig->getValue('system/yireo_linkpreload/max_header_length'));
     }
+
+    /**
+     * @return bool
+     */
+    public function logDroppedLinks(): bool
+    {
+        return (bool)$this->scopeConfig->getValue('system/yireo_linkpreload/log_dropped_links');
+    }
 }

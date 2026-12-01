@@ -26,6 +26,11 @@
                     <validate>validate-digits</validate>
                     <comment>Maximum length in bytes of the Link header. Use 0 for unlimited.</comment>
                 </field>
+                <field id="log_dropped_links" translate="label comment" type="select" sortOrder="4" showInDefault="1">
+                    <label>Log Dropped Links</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>Log a message when resources are left out of the Link header because of the maximum number of links or the maximum header length. Only enable this for debugging.</comment>
+                </field>
             </group>
         </section>
     </system>
