@@ -41,8 +41,8 @@
         }
     ],
     "tests": {
-        "unit": 77,
-        "integration": 39,
+        "unit": 91,
+        "integration": 43,
         "functional": 26
     },
     "module_name": "Yireo_LinkPreload",
