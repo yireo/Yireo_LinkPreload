@@ -39,6 +39,27 @@ Once enabled, you should be able to see new `Link:` headers by debugging the HTT
 
 Only HTML documents (a `text/html` response starting with `<!doctype html>`) are processed. To keep the `Link` header within the limits of proxies like nginx and Varnish, the options **Maximum Links** (default `30`) and **Maximum Header Length** (default `4096` bytes) limit the header. Use `0` for unlimited. Resources from the XML layout get priority, followed by stylesheets, scripts and images.
 
+### Large headers and 502 errors
+The `Link` header is not the only big header that Magento sends: CSP, cookies and cache headers add up as well. If your webserver responds with a `502` and logs `upstream sent too big header while reading response header from upstream`, increase the header buffers of the webserver instead of only lowering the limits of this extension.
+
+For nginx with PHP-FPM:
+
+```nginx
+fastcgi_buffer_size 32k;
+fastcgi_buffers 16 16k;
+```
+
+For nginx as a reverse proxy (for instance in front of Varnish):
+
+```nginx
+proxy_buffer_size 32k;
+proxy_buffers 16 16k;
+```
+
+For Varnish, raise the runtime parameters `http_resp_hdr_len` (maximum length of a single header, default `8k`) and `http_resp_size` (all headers together, default `32k`), for instance with `varnishd -p http_resp_hdr_len=16k -p http_resp_size=64k`.
+
+To find out whether resources are left out of the `Link` header because of **Maximum Links** or **Maximum Header Length**, enable the option **Log Dropped Links**. A single line per request is then logged in `var/log/system.log`, mentioning the number of dropped links, the limit that was hit and the request path (without query string). Only enable this for debugging.
+
 ### Optional XML layout configuration
 Optionally, you can add additional links via the XML layout, which is mostly useful for JavaScript loaded via RequireJS, or webfonts loaded via css:
 
