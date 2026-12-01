@@ -94,14 +94,33 @@ class FullPageCacheTest extends AbstractController
         }
     }
 
-    private function warmCache(): void
+    /**
+     * @magentoAdminConfigFixture system/full_page_cache/caching_application 1
+     * @magentoAdminConfigFixture system/yireo_linkpreload/enabled 1
+     * @magentoAdminConfigFixture system/yireo_linkpreload/use_cookie 0
+     */
+    public function testAjaxRequestWarmsCacheWithLayoutPreloads(): void
     {
+        $this->warmCache(true);
         $response = $this->dispatchHomePage();
+
+        $this->assertSame('HIT', $this->getHeaderValue($response, 'X-Magento-Cache-Debug'));
+        $link = $this->getHeaderValue($response, 'Link');
+        $this->assertStringContainsString('jquery.js>; rel="preload"; as="script"', $link);
+        $this->_objectManager->get(ResponsePlugin::class)->beforeSendResponse($response);
+
+        $this->assertPreloadTagsAppearOnce($response);
+        $this->assertFalse($response->getHeader(LinkParser::MARKER_HEADER));
+    }
+
+    private function warmCache(bool $ajax = false): void
+    {
+        $response = $this->dispatchHomePage($ajax);
         $this->assertSame('MISS', $this->getHeaderValue($response, 'X-Magento-Cache-Debug'));
         $this->_objectManager->get(ResponsePlugin::class)->beforeSendResponse($response);
     }
 
-    private function dispatchHomePage(): HttpResponse
+    private function dispatchHomePage(bool $ajax = false): HttpResponse
     {
         $this->resetRequest();
         $this->_objectManager->removeSharedInstance(ResponseInterface::class);
@@ -109,6 +128,10 @@ class FullPageCacheTest extends AbstractController
         $this->assertInstanceOf(HttpRequest::class, $request);
         $request->setMethod('GET');
         $request->setRequestUri('/');
+        if ($ajax) {
+            $request->getHeaders()->addHeaderLine('X-Requested-With', 'XMLHttpRequest');
+            $this->assertTrue($request->isAjax());
+        }
 
         // A cache hit returns a different response instance than AbstractController::getResponse().
         $response = $this->_objectManager->create(Http::class)->launch();

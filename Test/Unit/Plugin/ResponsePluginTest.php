@@ -47,9 +47,24 @@ class ResponsePluginTest extends TestCase
         $this->assertParsed(false, $this->getResponse(redirect: true));
     }
 
-    public function testAjaxRequestIsSkipped()
+    public function testAjaxRequestWithoutMarkerIsSkipped()
     {
         $this->assertParsed(false, $this->getResponse(), ajax: true);
+    }
+
+    public function testAjaxRequestWithMarkerOnlyRemovesMarker()
+    {
+        $marker = new GenericHeader(LinkParser::MARKER_HEADER, '1');
+        $response = $this->createMock(HttpResponse::class);
+        $response->method('getHeader')->willReturnCallback(
+            fn (string $name) => $name === LinkParser::MARKER_HEADER ? $marker : false
+        );
+        $response->expects($this->once())->method('clearHeader')->with(LinkParser::MARKER_HEADER);
+        $response->expects($this->never())->method('setHeader');
+        $linkParser = $this->createMock(LinkParser::class);
+        $linkParser->expects($this->never())->method('parse');
+
+        $this->getPlugin($linkParser, ajax: true)->beforeSendResponse($response);
     }
 
     public function testResponseWithoutContentIsSkipped()
@@ -277,8 +292,9 @@ class ResponsePluginTest extends TestCase
 
         return new ResponsePlugin(
             $config,
+            $request,
             $cookieManager,
-            new ResponseChecker($config, $request),
+            new ResponseChecker($config),
             $linkParser,
             $logger ?? $this->createStub(LoggerInterface::class)
         );

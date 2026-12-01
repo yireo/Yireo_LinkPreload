@@ -2,7 +2,6 @@
 
 namespace Yireo\LinkPreload\Test\Unit\Link;
 
-use Magento\Framework\App\Request\Http as HttpRequest;
 use Magento\Framework\App\Response\Http as HttpResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -11,31 +10,36 @@ use Yireo\LinkPreload\Link\ResponseChecker;
 
 final class ResponseCheckerTest extends TestCase
 {
-    #[DataProvider('requestTypes')]
-    public function testOnlyNonAjaxHtmlResponsesAreEligible(bool $ajax): void
-    {
+    #[DataProvider('responses')]
+    public function testOnlyEnabledNonRedirectHtmlResponsesAreEligible(
+        bool $enabled,
+        bool $redirect,
+        string|false $content,
+        bool $expected
+    ): void {
         $config = $this->createStub(Config::class);
-        $config->method('enabled')->willReturn(true);
-        $request = $this->createStub(HttpRequest::class);
-        $request->method('isAjax')->willReturn($ajax);
-        $response = $this->createMock(HttpResponse::class);
-        $response->method('isRedirect')->willReturn(false);
+        $config->method('enabled')->willReturn($enabled);
+        $response = $this->createStub(HttpResponse::class);
+        $response->method('isRedirect')->willReturn($redirect);
         $response->method('getHeader')->willReturn(false);
-        $response->expects($ajax ? $this->never() : $this->once())
-            ->method('getContent')
-            ->willReturn('<!doctype html><html></html>');
+        $response->method('getContent')->willReturn($content);
 
-        self::assertSame(!$ajax, (new ResponseChecker($config, $request))->canAddLinks($response));
+        self::assertSame($expected, (new ResponseChecker($config))->canAddLinks($response));
     }
 
     /**
-     * @return array<string, array{bool}>
+     * @return array<string, array{bool, bool, string|false, bool}>
      */
-    public static function requestTypes(): array
+    public static function responses(): array
     {
+        $html = '<!doctype html><html></html>';
+
         return [
-            'non-Ajax' => [false],
-            'Ajax' => [true],
+            'HTML document' => [true, false, $html, true],
+            'module disabled' => [false, false, $html, false],
+            'redirect' => [true, true, $html, false],
+            'no content' => [true, false, false, false],
+            'no HTML document' => [true, false, '{"a":1}', false],
         ];
     }
 }

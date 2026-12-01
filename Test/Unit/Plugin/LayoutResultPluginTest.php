@@ -10,6 +10,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use TypeError;
+use Yireo\LinkPreload\Config\Config;
 use Yireo\LinkPreload\Link\LinkParser;
 use Yireo\LinkPreload\Link\ResponseChecker;
 use Yireo\LinkPreload\Plugin\LayoutResultPlugin;
@@ -85,5 +86,28 @@ final class LayoutResultPluginTest extends TestCase
             'successful parsing' => [null],
             'parser throws an error' => [new TypeError('Could not parse links')],
         ];
+    }
+
+    public function testHtmlResponseIsParsedWithoutConsultingTheRequest(): void
+    {
+        $config = $this->createStub(Config::class);
+        $config->method('enabled')->willReturn(true);
+        $response = $this->createStub(HttpResponse::class);
+        $response->method('isRedirect')->willReturn(false);
+        $response->method('getHeader')->willReturn(false);
+        $response->method('getContent')->willReturn('<!doctype html><html></html>');
+        $layout = $this->createStub(LayoutInterface::class);
+        $subject = $this->createStub(Layout::class);
+        $subject->method('getLayout')->willReturn($layout);
+        $parser = $this->createMock(LinkParser::class);
+        $parser->expects($this->once())->method('parse')->with($response, $layout);
+        $plugin = new LayoutResultPlugin(
+            new ResponseChecker($config),
+            $parser,
+            $this->createStub(LoggerInterface::class)
+        );
+        $result = new \stdClass();
+
+        self::assertSame($result, $plugin->afterRenderResult($subject, $result, $response));
     }
 }
