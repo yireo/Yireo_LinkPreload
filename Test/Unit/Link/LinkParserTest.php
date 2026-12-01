@@ -13,6 +13,7 @@ use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Yireo\LinkPreload\Config\Config;
 use Yireo\LinkPreload\Link\LinkParser;
+use Yireo\LinkPreload\Plugin\LayoutPlugin;
 
 class LinkParserTest extends TestCase
 {
@@ -526,6 +527,13 @@ class LinkParserTest extends TestCase
         $this->assertStringContainsString('as="font"; crossorigin="anonymous"', $this->header);
     }
 
+    public function testLayoutIsSkippedWhenItsBuildIsPending()
+    {
+        $this->parse('', layoutData: ['fonts' => ['my-font' => 'fonts/a.woff2']], layoutBuildPending: true);
+
+        $this->assertSame('', $this->header);
+    }
+
     public function testLayoutLinksArePrioritizedInHeader()
     {
         $this->parse(
@@ -764,7 +772,8 @@ class LinkParserTest extends TestCase
         bool $skipImages = true,
         array $layoutData = [],
         string $baseUrl = 'https://example.com/',
-        ?string $existingLinkHeader = null
+        ?string $existingLinkHeader = null,
+        bool $layoutBuildPending = false
     ): string {
         $html = $html ?? '<html><head><title>T</title>' . $scriptTag . '</head><body></body></html>';
         $this->header = '';
@@ -821,7 +830,12 @@ class LinkParserTest extends TestCase
             fn (string $fileId) => $baseUrl . 'static/frontend/Magento/luma/en_US/' . $fileId
         );
 
-        $parser = new LinkParser($config, $storeManager, $layout, $assetRepository);
+        $layoutPlugin = new LayoutPlugin();
+        if ($layoutBuildPending) {
+            $layoutPlugin->afterSetBuilder($layout, null);
+        }
+
+        $parser = new LinkParser($config, $storeManager, $layout, $assetRepository, $layoutPlugin);
         $parser->parse($response);
 
         return $result;

@@ -4,6 +4,8 @@ namespace Yireo\LinkPreload\Test\Integration;
 
 use Magento\Framework\App\Request\Http as HttpRequest;
 use Magento\Framework\App\Response\Http as HttpResponse;
+use Magento\Framework\App\ResponseInterface;
+use Magento\Framework\View\Result\PageFactory;
 use Magento\Framework\Module\ModuleListInterface;
 use Magento\TestFramework\Helper\Bootstrap;
 use PHPUnit\Framework\TestCase;
@@ -58,7 +60,62 @@ class ResponsePluginTest extends TestCase
             ['application/json'],
             ['text/plain'],
             ['application/javascript'],
+            ['image/png'],
+            ['image/gif'],
         ];
+    }
+
+    /**
+     * @magentoAppArea frontend
+     * @magentoAdminConfigFixture system/yireo_linkpreload/enabled 1
+     * @dataProvider getPixelContentTypes
+     */
+    public function testBinaryPixelIsNotModified(?string $contentType)
+    {
+        $pixel = $this->getPixel();
+        $response = $this->send($pixel, $contentType);
+
+        $this->assertSame($pixel, (string)$response->getBody());
+        $this->assertSame('', $this->getLinkHeader($response));
+    }
+
+    public static function getPixelContentTypes(): array
+    {
+        return [
+            ['image/gif'],
+            ['image/png'],
+            [null],
+        ];
+    }
+
+    /**
+     * @magentoAppArea frontend
+     * @magentoCache full_page enabled
+     * @magentoAdminConfigFixture system/yireo_linkpreload/enabled 1
+     */
+    public function testLayoutlessResponseDoesNotBecomePublic()
+    {
+        $response = $this->sendShared($this->getHtml(self::SCRIPTS));
+
+        $this->assertStringContainsString('/static/a.js', $this->getLinkHeader($response));
+        $this->assertStringNotContainsString('public', $this->getCacheControlHeader($response));
+    }
+
+    /**
+     * @magentoAppArea frontend
+     * @magentoAppIsolation enabled
+     * @magentoCache full_page enabled
+     * @magentoAdminConfigFixture system/yireo_linkpreload/enabled 1
+     */
+    public function testUnbuiltLayoutDoesNotMakeResponsePublic()
+    {
+        $objectManager = Bootstrap::getObjectManager();
+        $objectManager->get(PageFactory::class)->create();
+
+        $response = $this->sendShared($this->getHtml(self::SCRIPTS));
+
+        $this->assertStringContainsString('/static/a.js', $this->getLinkHeader($response));
+        $this->assertStringNotContainsString('public', $this->getCacheControlHeader($response));
     }
 
     /**
@@ -284,6 +341,34 @@ class ResponsePluginTest extends TestCase
         $objectManager->get(ResponsePlugin::class)->beforeSendResponse($response);
 
         return $response;
+    }
+
+    private function sendShared(string $body): HttpResponse
+    {
+        $objectManager = Bootstrap::getObjectManager();
+        $response = $objectManager->get(ResponseInterface::class);
+        $this->assertInstanceOf(HttpResponse::class, $response);
+        $response->setNoCacheHeaders();
+        $response->setBody($body);
+
+        $objectManager->get(ResponsePlugin::class)->beforeSendResponse($response);
+
+        return $response;
+    }
+
+    private function getCacheControlHeader(HttpResponse $response): string
+    {
+        $header = $response->getHeader('Cache-Control');
+        if (!$header) {
+            return '';
+        }
+
+        return (string)$header->getFieldValue();
+    }
+
+    private function getPixel(): string
+    {
+        return (string)base64_decode('R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==');
     }
 
     private function getHtml(string $tags): string

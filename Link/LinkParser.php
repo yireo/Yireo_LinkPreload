@@ -12,6 +12,7 @@ use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
 use Symfony\Component\DomCrawler\Crawler;
 use Yireo\LinkPreload\Config\Config;
+use Yireo\LinkPreload\Plugin\LayoutPlugin;
 
 class LinkParser
 {
@@ -46,6 +47,11 @@ class LinkParser
     private $assetRepository;
 
     /**
+     * @var LayoutPlugin
+     */
+    private $layoutPlugin;
+
+    /**
      * @var Link[]
      */
     private $links = [];
@@ -55,17 +61,20 @@ class LinkParser
      * @param StoreManagerInterface $storeManager
      * @param LayoutInterface $layout
      * @param Repository $assetRepository
+     * @param LayoutPlugin $layoutPlugin
      */
     public function __construct(
         Config $config,
         StoreManagerInterface $storeManager,
         LayoutInterface $layout,
-        Repository $assetRepository
+        Repository $assetRepository,
+        LayoutPlugin $layoutPlugin
     ) {
         $this->config = $config;
         $this->storeManager = $storeManager;
         $this->layout = $layout;
         $this->assetRepository = $assetRepository;
+        $this->layoutPlugin = $layoutPlugin;
     }
 
     /**
@@ -484,6 +493,10 @@ class LinkParser
      */
     private function addLinkHeadersFromLayout()
     {
+        if ($this->layoutPlugin->isBuildPending($this->layout)) {
+            return;
+        }
+
         $block = $this->layout->getBlock('link-preload');
         if (false === $block instanceof AbstractBlock) {
             return;
