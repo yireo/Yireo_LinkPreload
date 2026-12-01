@@ -221,25 +221,24 @@ class ResponsePluginTest extends TestCase
 
     public function testUnmarkedResponseIsParsedAndTheNewMarkerIsRemoved(): void
     {
-        $marker = false;
+        $calls = new \ArrayObject();
         $response = $this->createMock(HttpResponse::class);
         $response->method('getContent')->willReturn(self::HTML);
         $response->method('getHeader')->willReturn(false);
         $response->expects($this->once())->method('clearHeader')->with(LinkParser::MARKER_HEADER)
-            ->willReturnCallback(static function () use (&$marker, $response): HttpResponse {
-                self::assertTrue($marker);
-                $marker = false;
+            ->willReturnCallback(static function () use ($calls, $response): HttpResponse {
+                $calls->append('clearHeader');
                 return $response;
             });
         $parser = $this->createMock(LinkParser::class);
         $parser->expects($this->once())->method('parse')->with($response)
-            ->willReturnCallback(static function () use (&$marker): void {
-                $marker = true;
+            ->willReturnCallback(static function () use ($calls): void {
+                $calls->append('parse');
             });
 
         $this->getPlugin($parser)->beforeSendResponse($response);
 
-        self::assertFalse($marker);
+        self::assertSame(['parse', 'clearHeader'], $calls->getArrayCopy());
     }
 
     private function assertParsed(
