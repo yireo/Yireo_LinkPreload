@@ -20,6 +20,12 @@ class BodyTest extends AbstractTestCase
         foreach ((new LinkDataProvider())->getLinks() as $link) {
             $this->assertBodyContainsLink($link[0], $link[1], $body);
         }
+
+        $this->assertMatchesRegularExpression(
+            '#<link rel="preload" as="style" href="[^"]*css/styles-l\.css" media="screen and \(min-width: 768px\)" />#',
+            $body
+        );
+        $this->assertDoesNotMatchRegularExpression('#<link rel="preload"[^>]*css/print\.css#', $body);
     }
 
     /**

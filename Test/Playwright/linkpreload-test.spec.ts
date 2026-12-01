@@ -53,6 +53,21 @@ test.describe('LinkPreload (Luma)', function () {
         }
     });
 
+    test('preloads styles-l for wide screens only and skips the print stylesheet', async function ({page}) {
+        await configureLinkPreload(page);
+        const entries = await getLinkEntries(await gotoUncached(page));
+        const media = 'screen and (min-width: 768px)';
+
+        const stylesL = entries.find(entry => entry.url.endsWith('/css/styles-l.css'));
+        expect(stylesL?.params.media, 'media of styles-l.css').toBe(media);
+        expect(entries.find(entry => entry.url.endsWith('/css/styles-m.css'))?.params.media).toBeUndefined();
+        expect(entries.some(entry => entry.url.endsWith('/css/print.css')), 'print.css in Link header').toBe(false);
+
+        const tags = await getInsertedPreloadTags(page);
+        expect(tags.find(tag => tag.href.endsWith('/css/styles-l.css'))?.media, 'media of styles-l.css tag').toBe(media);
+        expect(tags.some(tag => tag.href.endsWith('/css/print.css')), 'print.css preload tag').toBe(false);
+    });
+
     test('adds every resource only once', async function ({page}) {
         await configureLinkPreload(page);
         const entries = await getLinkEntries(await gotoUncached(page));

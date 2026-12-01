@@ -17,6 +17,8 @@ class LinkParser
 {
     private const MAX_BODY_SIZE = 2097152;
 
+    private const MAX_MEDIA_LENGTH = 256;
+
     private const TYPE_PRIORITIES = [
         'style' => 1,
         'script' => 2,
@@ -206,6 +208,10 @@ class LinkParser
                 $createTag .= ' crossorigin="'.$link->getCrossorigin().'"';
             }
 
+            if ($link->getMedia() !== '') {
+                $createTag .= ' media="'.htmlspecialchars($link->getMedia(), ENT_QUOTES).'"';
+            }
+
             $createTag .= ' />';
 
             $newTags[] = $createTag;
@@ -319,9 +325,39 @@ class LinkParser
                 return;
             }
 
-            $link = $crawler->extract(['href'])[0];
-            $this->addLink($link, $link, 'style', $crawler->outerHtml());
+            [$link, $media] = $crawler->extract(['href', 'media'])[0];
+            $media = $this->prepareMedia((string)$media);
+            if ($media === null) {
+                return;
+            }
+
+            $this->addLink($link, $link, 'style', $crawler->outerHtml(), '', '', $media);
         });
+    }
+
+    /**
+     * Return the media query to add to the preload, an empty string for none, or null to skip the stylesheet
+     *
+     * @param string $media
+     * @return string|null
+     */
+    private function prepareMedia(string $media): ?string
+    {
+        $media = trim((string)preg_replace('/[\t\n\f\r ]+/', ' ', $media), ' ');
+        $normalized = strtolower($media);
+        if ($normalized === 'print') {
+            return null;
+        }
+
+        if (in_array($normalized, ['', 'all', 'screen'], true)) {
+            return '';
+        }
+
+        if (strlen($media) > self::MAX_MEDIA_LENGTH || preg_match('/[\x00-\x1F\x7F-\xFF"\\\\;]/', $media)) {
+            return '';
+        }
+
+        return $media;
     }
 
     /**
@@ -387,6 +423,7 @@ class LinkParser
      * @param string $originalTag
      * @param string $integrity
      * @param string $crossorigin
+     * @param string $media
      * @throws NoSuchEntityException
      */
     private function addLink(
@@ -395,7 +432,8 @@ class LinkParser
         string $type,
         string $originalTag,
         string $integrity = '',
-        string $crossorigin = ''
+        string $crossorigin = '',
+        string $media = ''
     ) {
         if ($link === null) {
             $this->removeLinks($id);
@@ -419,7 +457,7 @@ class LinkParser
             unset($this->links[$key]);
         }
 
-        $this->links[$id] = new Link($link, $type, $originalTag, $integrity, $crossorigin);
+        $this->links[$id] = new Link($link, $type, $originalTag, $integrity, $crossorigin, $media);
     }
 
     /**

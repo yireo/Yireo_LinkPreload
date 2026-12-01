@@ -24,6 +24,18 @@ class LinkTest extends TestCase
 
         $this->assertSame('', $link->getIntegrity());
         $this->assertSame('', $link->getCrossorigin());
+        $this->assertSame('', $link->getMedia());
+    }
+
+    public function testHeaderWithMedia()
+    {
+        $link = new Link('/static/a.css', 'style', '', '', '', 'screen and (min-width: 768px)');
+
+        $this->assertSame('screen and (min-width: 768px)', $link->getMedia());
+        $this->assertSame(
+            '</static/a.css>; rel="preload"; as="style"; media="screen and (min-width: 768px)"',
+            $link->getHeader()
+        );
     }
 
     public function testFontDefaultsToAnonymousCrossorigin()

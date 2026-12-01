@@ -9,7 +9,6 @@ class LinkDataProvider
         return [
             ['style', 'css/styles-l.css'],
             ['style', 'css/styles-m.css'],
-            ['style', 'css/print.css'],
             ['style', 'mage/calendar.css'],
             ['script', 'requirejs/require.js'],
             ['script', 'jquery.js'],

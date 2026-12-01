@@ -26,6 +26,20 @@ class HeaderTest extends AbstractTestCase
     /**
      * @magentoAppArea frontend
      * @magentoAdminConfigFixture system/yireo_linkpreload/enabled 1
+     */
+    public function testIfStylesheetMediaIsRespected()
+    {
+        $linkHeader = implode(', ', $this->getLinkHeaders());
+        $this->assertMatchesRegularExpression(
+            '#css/styles-l\.css>; rel="preload"; as="style"; media="screen and \(min-width: 768px\)"#',
+            $linkHeader
+        );
+        $this->assertStringNotContainsString('css/print.css', $linkHeader);
+    }
+
+    /**
+     * @magentoAppArea frontend
+     * @magentoAdminConfigFixture system/yireo_linkpreload/enabled 1
      * @magentoCache full_page enabled
      * @magentoDbIsolation enabled
      * @magentoAppIsolation enabled
@@ -106,7 +120,7 @@ class HeaderTest extends AbstractTestCase
             $this->assertEquals(2, count($linkParam));
             $linkParamName = trim($linkParam[0], " \f\n\r\t\v\x00");
             $linkParamValue = str_replace('"', '', trim($linkParam[1], " \f\n\r\t\v\x00"));
-            $this->assertContains($linkParamName, ['rel', 'as', 'crossorigin']);
+            $this->assertContains($linkParamName, ['rel', 'as', 'crossorigin', 'media']);
 
             if ($linkParamName === 'crossorigin') {
                 $this->assertContains($linkParamValue, ['anonymous', 'use-credentials']);

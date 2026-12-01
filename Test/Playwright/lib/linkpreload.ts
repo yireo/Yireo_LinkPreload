@@ -117,18 +117,23 @@ export function toAbsoluteUrl(page: Page, url: string): string {
     return new URL(url.replace(/%2C/g, ',').replace(/%3B/g, ';'), page.url()).toString();
 }
 
-export type PreloadTag = {href: string, as: string, crossorigin: string | null};
+export type PreloadTag = {href: string, as: string, crossorigin: string | null, media: string | null};
 
 /**
  * Return the preload tags that directly follow the title, which is where Yireo_LinkPreload inserts them
  */
 export async function getInsertedPreloadTags(page: Page): Promise<PreloadTag[]> {
     return page.evaluate(() => {
-        const tags: {href: string, as: string, crossorigin: string | null}[] = [];
+        const tags: {href: string, as: string, crossorigin: string | null, media: string | null}[] = [];
         let element = document.head.querySelector('title')?.nextElementSibling ?? null;
         while (element && element.matches('link[rel="preload"]')) {
             const link = element as HTMLLinkElement;
-            tags.push({href: link.href, as: link.getAttribute('as') ?? '', crossorigin: link.getAttribute('crossorigin')});
+            tags.push({
+                href: link.href,
+                as: link.getAttribute('as') ?? '',
+                crossorigin: link.getAttribute('crossorigin'),
+                media: link.getAttribute('media'),
+            });
             element = element.nextElementSibling;
         }
 

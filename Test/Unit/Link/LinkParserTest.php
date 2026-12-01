@@ -341,6 +341,141 @@ class LinkParserTest extends TestCase
         $this->assertSame('', $this->getPreloadTags($body));
     }
 
+    public function testStylesheetMediaIsAddedToHeaderAndPreloadTag()
+    {
+        $body = $this->parse(
+            '<link rel="stylesheet" href="/static/styles-m.css" />'
+            . '<link rel="stylesheet" href="/static/styles-l.css" media="screen and (min-width: 768px)" />',
+            criticalEnabled: false
+        );
+
+        $this->assertSame(
+            '</static/styles-m.css>; rel="preload"; as="style", '
+            . '</static/styles-l.css>; rel="preload"; as="style"; media="screen and (min-width: 768px)"',
+            $this->header
+        );
+        $this->assertStringContainsString(
+            '<link rel="preload" as="style" href="/static/styles-l.css" media="screen and (min-width: 768px)" />',
+            $body
+        );
+    }
+
+    /**
+     * @dataProvider getPrintMedia
+     */
+    public function testPrintStylesheetIsSkipped(string $media)
+    {
+        $body = $this->parse(
+            '<link rel="stylesheet" href="/static/print.css" media="' . $media . '" />'
+            . '<link rel="stylesheet" href="/static/a.css" />',
+            criticalEnabled: false
+        );
+
+        $this->assertSame('</static/a.css>; rel="preload"; as="style"', $this->header);
+        $this->assertStringNotContainsString('print.css', $this->getPreloadTags($body));
+    }
+
+    public static function getPrintMedia(): array
+    {
+        return [
+            'lowercase' => ['print'],
+            'uppercase with whitespace' => [' PRINT '],
+        ];
+    }
+
+    /**
+     * @dataProvider getMediaWithoutQuery
+     */
+    public function testMediaMatchingAllScreensIsNotAdded(string $media)
+    {
+        $body = $this->parse(
+            '<link rel="stylesheet" href="/static/a.css" media="' . $media . '" />',
+            criticalEnabled: false
+        );
+
+        $this->assertSame('</static/a.css>; rel="preload"; as="style"', $this->header);
+        $this->assertSame('<link rel="preload" as="style" href="/static/a.css" />', $this->getPreloadTags($body));
+    }
+
+    public static function getMediaWithoutQuery(): array
+    {
+        return [
+            'empty' => [''],
+            'all' => ['all'],
+            'screen' => ['Screen'],
+        ];
+    }
+
+    /**
+     * @dataProvider getUnsafeMedia
+     */
+    public function testUnsafeMediaIsDroppedButStylesheetIsKept(string $media)
+    {
+        $body = $this->parse(
+            '<link rel="stylesheet" href="/static/a.css" media="' . $media . '" />',
+            criticalEnabled: false
+        );
+
+        $this->assertSame('</static/a.css>; rel="preload"; as="style"', $this->header);
+        $this->assertSame('<link rel="preload" as="style" href="/static/a.css" />', $this->getPreloadTags($body));
+    }
+
+    public static function getUnsafeMedia(): array
+    {
+        return [
+            'quote' => ['screen&quot;; rel=stylesheet'],
+            'semicolon' => ['screen; rel=stylesheet'],
+            'backslash' => ['screen\\'],
+            'control character' => ['screen&#1;'],
+            'non-ascii' => ['écran'],
+            'too long' => [str_repeat('(min-width: 1px) and ', 20) . 'screen'],
+        ];
+    }
+
+    public function testMediaWhitespaceIsCollapsed()
+    {
+        $this->parse(
+            '<link rel="stylesheet" href="/static/a.css" media="screen&#10;and&#9; (min-width: 768px)" />',
+            criticalEnabled: false
+        );
+
+        $this->assertSame(
+            '</static/a.css>; rel="preload"; as="style"; media="screen and (min-width: 768px)"',
+            $this->header
+        );
+    }
+
+    public function testMediaRangeSyntaxIsEscapedInPreloadTag()
+    {
+        $body = $this->parse(
+            '<link rel="stylesheet" href="/static/a.css" media="(width &gt;= 768px)" />',
+            criticalEnabled: false
+        );
+
+        $this->assertSame('</static/a.css>; rel="preload"; as="style"; media="(width >= 768px)"', $this->header);
+        $this->assertSame(
+            '<link rel="preload" as="style" href="/static/a.css" media="(width &gt;= 768px)" />',
+            $this->getPreloadTags($body)
+        );
+    }
+
+    public function testStylesheetWithMediaCanBeRemovedViaLayout()
+    {
+        $body = $this->parse(
+            '<link rel="stylesheet" href="/static/frontend/Magento/luma/en_US/css/styles-m.css" />'
+            . '<link rel="stylesheet" href="/static/frontend/Magento/luma/en_US/css/styles-l.css"'
+            . ' media="screen and (min-width: 768px)" />',
+            criticalEnabled: false,
+            layoutData: ['styles' => ['css/styles-l.css' => false]]
+        );
+
+        $this->assertSame(
+            '</static/frontend/Magento/luma/en_US/css/styles-m.css>; rel="preload"; as="style"',
+            $this->header
+        );
+        $this->assertStringNotContainsString('styles-l.css', $this->getPreloadTags($body));
+    }
+
     public function testImagesAreAddedUnlessLazyWhenNotSkipped()
     {
         $html = '<!doctype html><html><head><title>T</title></head><body>'
