@@ -5,4 +5,8 @@
     <type name="Magento\Framework\App\ResponseInterface">
         <plugin name="linkpreload-response" type="Yireo\LinkPreload\Plugin\ResponsePlugin" sortOrder="102"/>
     </type>
+
+    <type name="Magento\Framework\View\Result\Layout">
+        <plugin name="linkpreload-layout-result" type="Yireo\LinkPreload\Plugin\LayoutResultPlugin" sortOrder="-5"/>
+    </type>
 </config>

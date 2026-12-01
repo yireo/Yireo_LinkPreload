@@ -15,6 +15,8 @@ use Yireo\LinkPreload\Config\Config;
 
 class LinkParser
 {
+    public const MARKER_HEADER = 'X-Yireo-LinkPreload';
+
     private const MAX_BODY_SIZE = 2097152;
 
     private const MAX_MEDIA_LENGTH = 256;
@@ -72,25 +74,31 @@ class LinkParser
      * Intercept the sendResponse call
      *
      * @param HttpResponse $response
+     * @param LayoutInterface|null $layout
      *
      * @throws NoSuchEntityException
      */
-    public function parse(HttpResponse $response)
+    public function parse(HttpResponse $response, ?LayoutInterface $layout = null)
     {
+        $this->reset();
         $this->addLinkHeadersFromResponse($response);
-        $this->addLinkHeadersFromLayout();
-        $this->processHeaders($response);
+        $this->addLinkHeadersFromLayout($layout ?? $this->layout);
+        $count = $this->processHeaders($response);
+        $response->setHeader(self::MARKER_HEADER, (string)$count, true);
         $this->processBody($response);
         $this->reset();
     }
 
     /**
+     * Add the Link header and return the number of entries that were added
+     *
      * @param HttpResponse $response
+     * @return int
      */
-    private function processHeaders(HttpResponse $response)
+    private function processHeaders(HttpResponse $response): int
     {
         if (empty($this->links)) {
-            return;
+            return 0;
         }
 
         $maxLinks = $this->config->getMaxLinks();
@@ -121,14 +129,17 @@ class LinkParser
         }
 
         if (empty($entries)) {
-            return;
+            return 0;
         }
 
+        $addedCount = count($entries);
         if ($existingValue !== '') {
             array_unshift($entries, $existingValue);
         }
 
         $response->setHeader('Link', implode(', ', $entries), true);
+
+        return $addedCount;
     }
 
     /**
@@ -480,11 +491,12 @@ class LinkParser
     }
 
     /**
+     * @param LayoutInterface $layout
      * @throws NoSuchEntityException
      */
-    private function addLinkHeadersFromLayout()
+    private function addLinkHeadersFromLayout(LayoutInterface $layout)
     {
-        $block = $this->layout->getBlock('link-preload');
+        $block = $layout->getBlock('link-preload');
         if (false === $block instanceof AbstractBlock) {
             return;
         }

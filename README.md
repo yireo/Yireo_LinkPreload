@@ -108,6 +108,15 @@ Please note that this extension does not implement a `PUSH` initiated from the s
 ### Use a cookie?
 This module also ships with a setting **Use Cookie**. Keep it disabled unless you know what you are doing. Theoretically, there could be a reverse-proxy between the browser and Magento that doesn't forward `Link` header but instead uses it to initiate a real `PUSH`, so that it bypasses the browser cache. This depends entirely on the configuration of this reverse-proxy. But in this specific case, the cookie feature needs to be enabled.
 
+When the cookie `linkpreload` is set to `1`, the `Link` header of this module is not sent. Note that on pages rendered via the XML layout (and therefore on pages served from the Full Page Cache), the `<link rel="preload">` tags in the HTML are still there: Only the `Link` header is stripped.
+
+### Full Page Cache
+The `Link` header and the `<link rel="preload">` tags are added as soon as Magento renders the XML layout into the response, which happens before the built-in Full Page Cache saves the page. Because of this, a page that is served from the Full Page Cache contains the same preloads (including the resources added via the XML layout) as the uncached page, without the HTML being parsed again.
+
+After installing or upgrading this module, flush the Full Page Cache, so that pages that were cached without preloads are regenerated:
+
+    bin/magento cache:clean full_page
+
 ## Notes
 ### RequireJS is not covered
 This extension does not support scripts that are loaded via RequireJS. RequireJS itself (the core libraries) is served using a `Link` header though. If you want to optimize RequireJS sources, make sure to look into bundling instead.
