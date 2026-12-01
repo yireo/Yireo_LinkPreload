@@ -70,6 +70,8 @@ class ResponsePluginTest extends TestCase
             'html with whitespace' => [' text/html ', true],
             'json' => ['application/json', false],
             'plain text' => ['text/plain', false],
+            'png image' => ['image/png', false],
+            'gif image' => ['image/gif', false],
             'multiple headers with html first' => [['text/html', 'application/json'], true],
             'multiple headers with json first' => [['application/json', 'text/html'], false],
         ];
@@ -94,7 +96,31 @@ class ResponsePluginTest extends TestCase
             'no doctype' => ['<html><head></head></html>', false],
             'embedded doctype' => ['{"html":"<!doctype html>"}', false],
             'empty' => ['', false],
+            'binary pixel' => [self::getPixel(), false],
         ];
+    }
+
+    /**
+     * @dataProvider getPixelContentTypes
+     */
+    public function testBinaryPixelIsSkipped(string|false $contentType)
+    {
+        $this->assertParsed(false, $this->getResponse(content: self::getPixel(), contentType: $contentType));
+    }
+
+    public static function getPixelContentTypes(): array
+    {
+        return [
+            'png' => ['image/png'],
+            'gif' => ['image/gif'],
+            'html' => ['text/html'],
+            'missing' => [false],
+        ];
+    }
+
+    private static function getPixel(): string
+    {
+        return (string)base64_decode('R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==');
     }
 
     public function testCookieSkipsParsingWhenCookieIsUsed()
