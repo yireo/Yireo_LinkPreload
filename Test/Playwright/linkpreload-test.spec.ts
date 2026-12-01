@@ -2,6 +2,8 @@ import {
     test,
     expect,
     configureLinkPreload,
+    builtInCacheConfig,
+    gotoCached,
     gotoUncached,
     getLinkHeader,
     getLinkEntries,
@@ -10,12 +12,22 @@ import {
     expectNoDuplicates,
     toAbsoluteUrl,
     getCookieValue,
+    expectCachedLayoutPreloads,
+    expectCookieKeepsCachedPreloads,
 } from '@yireo-linkpreload/linkpreload';
+
+const layoutPreloads = {
+    '/jquery.js': 'script',
+    '/mage/dataPost.js': 'script',
+    '/mage/bootstrap.js': 'script',
+};
 
 test.describe('LinkPreload (Luma)', function () {
     test('adds a valid Link header with the primary resources', async function ({page, pageErrors}) {
         await configureLinkPreload(page);
-        const entries = await getLinkEntries(await gotoUncached(page));
+        const response = await gotoUncached(page);
+        expect(await response.headerValue('x-yireo-linkpreload')).toBeNull();
+        const entries = await getLinkEntries(response);
 
         expectValidPreloadEntries(entries);
         const urls = entries.map(entry => entry.url);
@@ -25,6 +37,23 @@ test.describe('LinkPreload (Luma)', function () {
         expect(entries.find(entry => entry.url.endsWith('/css/styles-m.css'))?.params.as).toBe('style');
         expect(entries.find(entry => entry.url.endsWith('/requirejs/require.js'))?.params.as).toBe('script');
         expect(pageErrors).toEqual([]);
+    });
+
+    test('keeps layout preloads in the Link header and HTML on a cache hit', async function ({page}) {
+        await configureLinkPreload(page, builtInCacheConfig);
+
+        await expectCachedLayoutPreloads(page, await gotoCached(page), layoutPreloads);
+    });
+
+    test('removes preload header entries but keeps preload tags on a cache hit with the cookie', async function ({page}) {
+        await configureLinkPreload(page, {...builtInCacheConfig, 'system/yireo_linkpreload/use_cookie': 1});
+
+        expect(await getCookieValue(page, 'linkpreload')).toBeUndefined();
+        const response = await gotoCached(page);
+        const tags = await expectCachedLayoutPreloads(page, response, layoutPreloads);
+        await expect.poll(() => getCookieValue(page, 'linkpreload'), {message: 'Cookie "linkpreload"'}).toBe('1');
+
+        await expectCookieKeepsCachedPreloads(page, response, tags);
     });
 
     test('only adds resources that exist', async function ({page}) {
@@ -131,12 +160,14 @@ test.describe('LinkPreload (Luma)', function () {
         expect(await getCookieValue(page, 'linkpreload')).toBeUndefined();
         const firstResponse = await gotoUncached(page);
         expect(await getLinkHeader(firstResponse)).not.toBe('');
+        const tags = await getInsertedPreloadTags(page);
+        expect(tags.length).toBeGreaterThan(0);
 
         await expect.poll(() => getCookieValue(page, 'linkpreload'), {message: 'Cookie "linkpreload"'}).toBe('1');
 
         const secondResponse = await gotoUncached(page);
         expect(await getLinkHeader(secondResponse)).toBe('');
-        expect(await getInsertedPreloadTags(page)).toEqual([]);
+        expect(await getInsertedPreloadTags(page)).toEqual(tags);
     });
 
     test('ignores the cookie when not using a cookie', async function ({page, baseURL}) {

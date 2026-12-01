@@ -4,6 +4,8 @@ export const HYVA_THEME = 'Hyva/default-csp';
 
 export const LUMA_THEME = 'Magento/luma';
 
+export const builtInCacheConfig = {'system/full_page_cache/caching_application': 1};
+
 export const defaultConfig = {
     'system/yireo_linkpreload/enabled': 1,
     'system/yireo_linkpreload/use_cookie': 0,
@@ -63,6 +65,25 @@ export async function gotoUncached(page: Page, path: string = '/'): Promise<Resp
     expect(response!.status(), 'Status of ' + path).toBe(200);
 
     return response!;
+}
+
+async function expectCacheHit(response: Response | null, warmExpires: string | null): Promise<Response> {
+    expect(response, 'Response for the cached navigation').not.toBeNull();
+    expect(response!.status(), 'Status of the cached navigation').toBe(200);
+    const cacheDebug = await response!.headerValue('x-magento-cache-debug');
+    const expires = await response!.headerValue('expires');
+    const isHit = cacheDebug === 'HIT' || (cacheDebug === null && !!warmExpires && expires === warmExpires);
+    baseTest.skip(!isHit, 'Full page cache is not enabled (bin/magento cache:enable full_page)');
+
+    return response!;
+}
+
+export async function gotoCached(page: Page, path: string = '/'): Promise<Response> {
+    const warmResponse = await page.request.get(path);
+    expect(warmResponse.status(), 'Status of the cache warm-up request').toBe(200);
+    await page.waitForTimeout(1100);
+
+    return expectCacheHit(await page.goto(path), warmResponse.headers()['expires'] ?? null);
 }
 
 export async function getLinkHeader(response: Response | APIResponse): Promise<string> {
@@ -139,6 +160,42 @@ export async function getInsertedPreloadTags(page: Page): Promise<PreloadTag[]> 
 
         return tags;
     });
+}
+
+export async function expectCachedLayoutPreloads(
+    page: Page, response: Response, layoutPreloads: Record<string, string>,
+): Promise<PreloadTag[]> {
+    expect(await response.headerValue('x-yireo-linkpreload')).toBeNull();
+    const entries = await getLinkEntries(response);
+    const tags = await getInsertedPreloadTags(page);
+
+    for (const [suffix, as] of Object.entries(layoutPreloads)) {
+        const layoutEntries = entries.filter(entry => entry.url.endsWith(suffix));
+        expect(layoutEntries, 'Link header entries for ' + suffix).toHaveLength(1);
+        const entry = layoutEntries[0];
+        expect(entry.params).toMatchObject({rel: 'preload', as});
+        expect(tags).toContainEqual(expect.objectContaining({href: toAbsoluteUrl(page, entry.url), as}));
+    }
+
+    const documentTagUrls = await page.locator('link[rel="preload"]').evaluateAll(
+        (links: HTMLLinkElement[]) => links.map(link => link.href),
+    );
+    for (const {href} of tags) {
+        expect(documentTagUrls.filter(url => url === href), 'Preload tags for ' + href).toHaveLength(1);
+    }
+
+    return tags;
+}
+
+export async function expectCookieKeepsCachedPreloads(page: Page, response: Response, tags: PreloadTag[]) {
+    const cachedExpires = await response.headerValue('expires');
+    const cachedResponse = await expectCacheHit(await page.reload(), cachedExpires);
+    expect(await cachedResponse.headerValue('x-yireo-linkpreload')).toBeNull();
+    const preloadUrls = tags.map(tag => tag.href);
+    const remainingEntries = await getLinkEntries(cachedResponse);
+    expect(remainingEntries.filter(entry => entry.params.rel === 'preload'
+        && preloadUrls.includes(toAbsoluteUrl(page, entry.url)))).toEqual([]);
+    expect(await getInsertedPreloadTags(page)).toEqual(tags);
 }
 
 export function expectNoDuplicates(values: string[], message: string) {

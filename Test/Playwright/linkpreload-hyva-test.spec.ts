@@ -2,6 +2,8 @@ import {
     test,
     expect,
     configureHyvaLinkPreload,
+    builtInCacheConfig,
+    gotoCached,
     gotoUncached,
     getLinkHeader,
     getLinkEntries,
@@ -11,6 +13,8 @@ import {
     toAbsoluteUrl,
     getCookieValue,
     getCspNonces,
+    expectCachedLayoutPreloads,
+    expectCookieKeepsCachedPreloads,
 } from '@yireo-linkpreload/linkpreload';
 
 /**
@@ -18,16 +22,38 @@ import {
  * configure endpoint falls back to Magento/luma when no theme is given.
  */
 
+const layoutPreloads = {'/css/styles.css': 'style'};
+const layoutOnlyStylesCacheConfig = {...builtInCacheConfig, 'dev/css/use_css_critical_path': 1};
+
 test.describe('LinkPreload (Hyva)', function () {
     test('adds a valid Link header with the Hyva stylesheet', async function ({page, pageErrors}) {
         await configureHyvaLinkPreload(page);
-        const entries = await getLinkEntries(await gotoUncached(page));
+        const response = await gotoUncached(page);
+        expect(await response.headerValue('x-yireo-linkpreload')).toBeNull();
+        const entries = await getLinkEntries(response);
 
         expectValidPreloadEntries(entries);
         const styles = entries.filter(entry => entry.url.endsWith('/css/styles.css'));
         expect(styles, 'css/styles.css in Link header').toHaveLength(1);
         expect(styles[0].params.as).toBe('style');
         expect(pageErrors).toEqual([]);
+    });
+
+    test('keeps layout preloads in the Link header and HTML on a cache hit', async function ({page}) {
+        await configureHyvaLinkPreload(page, layoutOnlyStylesCacheConfig);
+
+        await expectCachedLayoutPreloads(page, await gotoCached(page), layoutPreloads);
+    });
+
+    test('removes preload header entries but keeps preload tags on a cache hit with the cookie', async function ({page}) {
+        await configureHyvaLinkPreload(page, {...layoutOnlyStylesCacheConfig, 'system/yireo_linkpreload/use_cookie': 1});
+
+        expect(await getCookieValue(page, 'linkpreload')).toBeUndefined();
+        const response = await gotoCached(page);
+        const tags = await expectCachedLayoutPreloads(page, response, layoutPreloads);
+        await expect.poll(() => getCookieValue(page, 'linkpreload'), {message: 'Cookie "linkpreload"'}).toBe('1');
+
+        await expectCookieKeepsCachedPreloads(page, response, tags);
     });
 
     test('does not preload the Luma scripts', async function ({page}) {
@@ -122,12 +148,14 @@ test.describe('LinkPreload (Hyva)', function () {
         expect(await getCookieValue(page, 'linkpreload')).toBeUndefined();
         const firstResponse = await gotoUncached(page);
         expect(await getLinkHeader(firstResponse)).not.toBe('');
+        const tags = await getInsertedPreloadTags(page);
+        expect(tags.length).toBeGreaterThan(0);
 
         await expect.poll(() => getCookieValue(page, 'linkpreload'), {message: 'Cookie "linkpreload"'}).toBe('1');
 
         const secondResponse = await gotoUncached(page);
         expect(await getLinkHeader(secondResponse)).toBe('');
-        expect(await getInsertedPreloadTags(page)).toEqual([]);
+        expect(await getInsertedPreloadTags(page)).toEqual(tags);
         expect(pageErrors).toEqual([]);
     });
 

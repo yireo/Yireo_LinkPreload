@@ -2,8 +2,6 @@
 
 namespace Yireo\LinkPreload\Test\Integration;
 
-use Magento\Framework\App\Cache\Manager;
-use Magento\Framework\App\Config\ScopeConfigInterface;
 use Laminas\Http\Header\HeaderInterface;
 use Magento\Framework\App\Response\Http;
 
@@ -35,36 +33,6 @@ class HeaderTest extends AbstractTestCase
             $linkHeader
         );
         $this->assertStringNotContainsString('css/print.css', $linkHeader);
-    }
-
-    /**
-     * @magentoAppArea frontend
-     * @magentoAdminConfigFixture system/yireo_linkpreload/enabled 1
-     * @magentoCache full_page enabled
-     * @magentoDbIsolation enabled
-     * @magentoAppIsolation enabled
-     */
-    public function testIfLinkHeadersExistsWhenModuleIsEnabledAndWithFullPageCache()
-    {
-        $this->assertEnabledValue(1);
-
-        if (constant('TESTS_CLEANUP') === 'disabled') {
-            $this->markTestSkipped('Test does not work with TESTS_CLEANUP disabled');
-        }
-
-        //$this->markTestSkipped('Test does not work with TESTS_CLEANUP enabled');
-        $cache = $this->_objectManager->get(Manager::class);
-        $cache->clean(['full_page']);
-
-        $this->getLinkHeaders();
-        $this->getLinkHeaders();
-        /** @var Http $response */
-        $response = $this->getResponse();
-        $allHeaders = $response->getHeaders();
-        $this->assertTrue(count($allHeaders) > 0, 'No headers found: '.$allHeaders->toString());
-
-        $linkHeaders = $this->getLinkHeaders();
-        $this->assertTrue(count($linkHeaders) > 0, 'No Link-headers found: '.$allHeaders->toString());
     }
 
     /**

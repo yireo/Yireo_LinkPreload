@@ -7,6 +7,7 @@ use Magento\Framework\App\Response\Http as HttpResponse;
 use Magento\Framework\Module\ModuleListInterface;
 use Magento\TestFramework\Helper\Bootstrap;
 use PHPUnit\Framework\TestCase;
+use Yireo\LinkPreload\Link\LinkParser;
 use Yireo\LinkPreload\Plugin\ResponsePlugin;
 
 class ResponsePluginTest extends TestCase
@@ -25,6 +26,7 @@ class ResponsePluginTest extends TestCase
 
         $this->assertStringContainsString('/static/a.js', $this->getLinkHeader($response));
         $this->assertStringContainsString('rel="preload"', (string)$response->getBody());
+        $this->assertFalse($response->getHeader(LinkParser::MARKER_HEADER));
     }
 
     /**
