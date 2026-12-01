@@ -1,0 +1,6 @@
+{
+  "ignore": [
+    "Hyva_Theme",
+    "hyva-themes/magento2-theme-module"
+  ]
+}
