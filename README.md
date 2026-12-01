@@ -73,13 +73,30 @@ Sometimes a resource is automatically preloaded because it is referenced in the 
     <body>
         <referenceBlock name="link-preload">
             <arguments>
-                <argument name="scripts" xsi:type="array">
+                <argument name="styles" xsi:type="array">
                     <item name="Loki_Flatpickr/css/flatpickr.min.css" xsi:type="boolean">false</item>
                 </argument>
             </arguments>
         </referenceBlock>
     </body>
 </page>
+```
+
+The item name is matched against the end of the preloaded URL, so the name does not need to include the theme or locale.
+
+### Responsive and print stylesheets
+When a stylesheet has a `media` attribute, its media query is added to the preload as well. The browser then only preloads the stylesheet when the media query matches. For instance, the Luma stylesheet `css/styles-l.css` (with `media="screen and (min-width: 768px)"`) is not preloaded on mobile devices. Stylesheets with `media="print"` are not preloaded at all.
+
+If you want to stop preloading a stylesheet completely (for instance `css/styles-l.css` in a mobile-only theme), remove it via the XML layout of that theme:
+
+```xml
+<referenceBlock name="link-preload">
+    <arguments>
+        <argument name="styles" xsi:type="array">
+            <item name="css/styles-l.css" xsi:type="boolean">false</item>
+        </argument>
+    </arguments>
+</referenceBlock>
 ```
 
 ### Backgrounds
