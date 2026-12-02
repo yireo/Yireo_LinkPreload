@@ -22,6 +22,7 @@
     "require-dev": {
         "ext-json": "*",
         "laminas/laminas-http": "^2.0",
+        "loki/magento2-functional-tests": "@dev",
         "phpunit/phpunit": "^10.5",
         "yireo/magento2-integration-test-helper": "~0.0"
     },
