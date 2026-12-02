@@ -41,9 +41,9 @@
         }
     ],
     "tests": {
-        "unit": 77,
-        "integration": 39,
-        "functional": 26
+        "unit": 93,
+        "integration": 42,
+        "functional": 31
     },
     "module_name": "Yireo_LinkPreload",
     "composer_name": "yireo/magento2-linkpreload",
