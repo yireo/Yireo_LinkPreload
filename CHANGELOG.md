@@ -6,6 +6,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.1] - 02 December 2026
+### Fixed
+- Cover ajax warm-up of the full page cache
+- Add preloads to layout pages rendered via ajax
+- Track call order without by-reference state for phpstan
+- Cover layout preloads on full page cache hit
+- Add preloads before full page cache save
+- Document media-aware preloads and removing styles-l
+- Add laminas/laminas-http as dev dependency for tests
+- Narrow layout block types for phpstan
+- Avoid strpos without identical comparison
+- Update test counts in MODULE.json
+- Cover Link headers and preload tags in Luma and Hyva
+- Cover config, response plugin and admin area
+- Skip Luma scripts and set the preload cookie with Hyva
+- Fix font crossorigin, base paths, duplicates and existing headers
+
+### Added
+- Respect stylesheet media attribute and skip print preloads
+
 ## [1.5.0] - 25 November 2026
 ### Added
 - New settings "Maximum Links" (default 30) and "Maximum Header Length" (default 4096 bytes) to limit the size of the Link header

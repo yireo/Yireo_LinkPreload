@@ -10,6 +10,7 @@ use Magento\Framework\View\Element\Text;
 use Magento\Framework\View\LayoutInterface;
 use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -22,6 +23,8 @@ class LinkParserTest extends TestCase
     private string $header = '';
 
     private array $logMessages = [];
+
+    private ?string $marker = null;
 
     public function testScriptWithIntegrityGetsIntegrityAndCrossoriginInPreloadTag()
     {
@@ -142,9 +145,7 @@ class LinkParserTest extends TestCase
         $this->assertStringContainsString('href="/static/a.js?x=1&amp;z=1"', $this->getPreloadTags($body));
     }
 
-    /**
-     * @dataProvider getMaliciousUrls
-     */
+    #[DataProvider('getMaliciousUrls')]
     public function testUrlWithUnsafeCharactersIsSkipped(string $src)
     {
         $body = $this->parse(
@@ -235,6 +236,7 @@ class LinkParserTest extends TestCase
             '</static/a.js>; rel="preload"; as="script", </static/b.js>; rel="preload"; as="script"',
             $this->header
         );
+        $this->assertSame('2', $this->marker);
     }
 
     public function testMaximumHeaderLengthIsApplied()
@@ -365,9 +367,7 @@ class LinkParserTest extends TestCase
         );
     }
 
-    /**
-     * @dataProvider getPrintMedia
-     */
+    #[DataProvider('getPrintMedia')]
     public function testPrintStylesheetIsSkipped(string $media)
     {
         $body = $this->parse(
@@ -388,9 +388,7 @@ class LinkParserTest extends TestCase
         ];
     }
 
-    /**
-     * @dataProvider getMediaWithoutQuery
-     */
+    #[DataProvider('getMediaWithoutQuery')]
     public function testMediaMatchingAllScreensIsNotAdded(string $media)
     {
         $body = $this->parse(
@@ -411,9 +409,7 @@ class LinkParserTest extends TestCase
         ];
     }
 
-    /**
-     * @dataProvider getUnsafeMedia
-     */
+    #[DataProvider('getUnsafeMedia')]
     public function testUnsafeMediaIsDroppedButStylesheetIsKept(string $media)
     {
         $body = $this->parse(
@@ -538,6 +534,20 @@ class LinkParserTest extends TestCase
         $this->assertSame('', $this->header);
     }
 
+    public function testSuppliedLayoutTakesPrecedenceOverInjectedLayout(): void
+    {
+        $body = $this->parse(
+            '',
+            layoutData: ['scripts' => ['global' => 'js/global.js']],
+            renderingLayout: $this->getLayout(['styles' => ['result' => 'css/result.css']])
+        );
+
+        $url = '/static/frontend/Magento/luma/en_US/css/result.css';
+        self::assertSame('<' . $url . '>; rel="preload"; as="style"', $this->header);
+        self::assertSame('1', $this->marker);
+        self::assertSame('<link rel="preload" as="style" href="' . $url . '" />', $this->getPreloadTags($body));
+    }
+
     public function testLayoutLinksArePrioritizedInHeader()
     {
         $this->parse(
@@ -636,9 +646,7 @@ class LinkParserTest extends TestCase
         $this->assertSame('<//cdn.example.org/a.js>; rel="preload"; as="script"', $this->header);
     }
 
-    /**
-     * @dataProvider getSkippedUrls
-     */
+    #[DataProvider('getSkippedUrls')]
     public function testUnsupportedUrlIsSkipped(string $src)
     {
         $body = $this->parse('<script type="text/javascript" src="' . $src . '"></script>');
@@ -674,6 +682,7 @@ class LinkParserTest extends TestCase
         $body = $this->parse('', $html);
 
         $this->assertSame('', $this->header);
+        $this->assertSame('0', $this->marker);
         $this->assertSame($html, $body);
     }
 
@@ -711,6 +720,7 @@ class LinkParserTest extends TestCase
             '<https://example.org>; rel="preconnect", </static/a.js>; rel="preload"; as="script"',
             $this->header
         );
+        $this->assertSame('1', $this->marker);
     }
 
     public function testExistingLinkHeaderCountsTowardsMaximumNumberOfLinks()
@@ -759,6 +769,7 @@ class LinkParserTest extends TestCase
         $this->parse('', existingLinkHeader: '<https://example.org>; rel="preconnect"');
 
         $this->assertSame('', $this->header);
+        $this->assertSame('0', $this->marker);
     }
 
     public function testDroppedLinksByMaximumNumberOfLinksAreLogged()
@@ -865,10 +876,12 @@ class LinkParserTest extends TestCase
         ?string $existingLinkHeader = null,
         bool $layoutBuildPending = false,
         bool $logDroppedLinks = false,
-        string $requestUri = '/some/page'
+        string $requestUri = '/some/page',
+        ?LayoutInterface $renderingLayout = null
     ): string {
         $html = $html ?? '<html><head><title>T</title>' . $scriptTag . '</head><body></body></html>';
         $this->header = '';
+        $this->marker = null;
 
         /** @var HttpResponse&Stub $response */
         $response = $this->createStub(HttpResponse::class);
@@ -891,9 +904,13 @@ class LinkParserTest extends TestCase
             }
         );
         $response->method('setHeader')->willReturnCallback(
-            function (string $name, string $value) use ($response) {
+            function (string $name, string $value, bool $replace) use ($response): HttpResponse {
                 if ($name === 'Link') {
                     $this->header = $value;
+                }
+                if ($name === LinkParser::MARKER_HEADER) {
+                    self::assertTrue($replace);
+                    $this->marker = $value;
                 }
                 return $response;
             }
@@ -911,18 +928,12 @@ class LinkParserTest extends TestCase
         $storeManager = $this->createStub(StoreManagerInterface::class);
         $storeManager->method('getStore')->willReturn($store);
 
-        $layout = $this->createStub(LayoutInterface::class);
-        if (!empty($layoutData)) {
-            $block = $this->createStub(Text::class);
-            $block->method('getData')->willReturnCallback(fn ($key = '') => $layoutData[$key] ?? null);
-            $layout->method('getBlock')->willReturnCallback(fn (string $name) => $name === 'link-preload' ? $block : false);
-        }
-
         $assetRepository = $this->createStub(Repository::class);
         $assetRepository->method('getUrlWithParams')->willReturnCallback(
             fn (string $fileId) => $baseUrl . 'static/frontend/Magento/luma/en_US/' . $fileId
         );
 
+        $layout = $this->getLayout($layoutData);
         $layoutPlugin = new LayoutPlugin();
         if ($layoutBuildPending) {
             $layoutPlugin->afterSetBuilder($layout, null);
@@ -938,8 +949,30 @@ class LinkParserTest extends TestCase
         });
 
         $parser = new LinkParser($config, $storeManager, $layout, $assetRepository, $layoutPlugin, $request, $logger);
-        $parser->parse($response);
+        $parser->parse($response, $renderingLayout);
 
         return $result;
+    }
+
+    /**
+     * @param array<string, array<string, string|false>> $layoutData
+     */
+    private function getLayout(array $layoutData): LayoutInterface
+    {
+        $layout = $this->createStub(LayoutInterface::class);
+        if ($layoutData === []) {
+            $layout->method('getBlock')->willReturn(false);
+            return $layout;
+        }
+
+        $block = $this->createStub(Text::class);
+        $block->method('getData')->willReturnCallback(
+            static fn (string $key = ''): ?array => $layoutData[$key] ?? null
+        );
+        $layout->method('getBlock')->willReturnCallback(
+            static fn (string $name): Text|false => $name === 'link-preload' ? $block : false
+        );
+
+        return $layout;
     }
 }

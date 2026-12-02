@@ -9,4 +9,8 @@
     <type name="Magento\Framework\View\Layout">
         <plugin name="linkpreload-layout" type="Yireo\LinkPreload\Plugin\LayoutPlugin"/>
     </type>
+
+    <type name="Magento\Framework\View\Result\Layout">
+        <plugin name="linkpreload-layout-result" type="Yireo\LinkPreload\Plugin\LayoutResultPlugin" sortOrder="-5"/>
+    </type>
 </config>

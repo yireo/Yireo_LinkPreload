@@ -7,16 +7,22 @@ use Magento\Framework\App\Request\Http as HttpRequest;
 use Magento\Framework\App\Response\Http as HttpResponse;
 use Magento\Framework\App\ResponseInterface;
 use Magento\Framework\Stdlib\CookieManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use RuntimeException;
 use Yireo\LinkPreload\Config\Config;
 use Yireo\LinkPreload\Link\LinkParser;
+use Yireo\LinkPreload\Link\ResponseChecker;
 use Yireo\LinkPreload\Plugin\ResponsePlugin;
 
 class ResponsePluginTest extends TestCase
 {
     private const HTML = '<!doctype html><html><head><title>T</title></head><body></body></html>';
+
+    private const EXISTING_LINK = '</original.css>; rel="preload"; as="style"';
+
+    private const ADDED_LINK = '</added.css>; rel="preload"; as="style"';
 
     public function testHtmlResponseIsParsed()
     {
@@ -41,9 +47,24 @@ class ResponsePluginTest extends TestCase
         $this->assertParsed(false, $this->getResponse(redirect: true));
     }
 
-    public function testAjaxRequestIsSkipped()
+    public function testAjaxRequestWithoutMarkerIsSkipped()
     {
         $this->assertParsed(false, $this->getResponse(), ajax: true);
+    }
+
+    public function testAjaxRequestWithMarkerOnlyRemovesMarker()
+    {
+        $marker = new GenericHeader(LinkParser::MARKER_HEADER, '1');
+        $response = $this->createMock(HttpResponse::class);
+        $response->method('getHeader')->willReturnCallback(
+            fn (string $name) => $name === LinkParser::MARKER_HEADER ? $marker : false
+        );
+        $response->expects($this->once())->method('clearHeader')->with(LinkParser::MARKER_HEADER);
+        $response->expects($this->never())->method('setHeader');
+        $linkParser = $this->createMock(LinkParser::class);
+        $linkParser->expects($this->never())->method('parse');
+
+        $this->getPlugin($linkParser, ajax: true)->beforeSendResponse($response);
     }
 
     public function testResponseWithoutContentIsSkipped()
@@ -51,9 +72,7 @@ class ResponsePluginTest extends TestCase
         $this->assertParsed(false, $this->getResponse(content: false));
     }
 
-    /**
-     * @dataProvider getContentTypes
-     */
+    #[DataProvider('getContentTypes')]
     public function testContentType(mixed $contentType, bool $expected)
     {
         $this->assertParsed($expected, $this->getResponse(contentType: $contentType));
@@ -77,9 +96,7 @@ class ResponsePluginTest extends TestCase
         ];
     }
 
-    /**
-     * @dataProvider getDocuments
-     */
+    #[DataProvider('getDocuments')]
     public function testHtmlDocument(string $content, bool $expected)
     {
         $this->assertParsed($expected, $this->getResponse(content: $content));
@@ -100,9 +117,7 @@ class ResponsePluginTest extends TestCase
         ];
     }
 
-    /**
-     * @dataProvider getPixelContentTypes
-     */
+    #[DataProvider('getPixelContentTypes')]
     public function testBinaryPixelIsSkipped(string|false $contentType)
     {
         $this->assertParsed(false, $this->getResponse(content: self::getPixel(), contentType: $contentType));
@@ -158,6 +173,113 @@ class ResponsePluginTest extends TestCase
         $this->getPlugin($linkParser, logger: $logger)->beforeSendResponse($this->getResponse());
     }
 
+    #[DataProvider('markedResponses')]
+    public function testMarkedResponseIsNotParsedAndMarkerIsRemoved(
+        string $marker,
+        string|array $linkHeader,
+        string|array|false $expectedLinkHeader,
+        bool $enabled = true,
+        bool $useCookie = true,
+        ?string $cookie = '1'
+    ): void {
+        $headers = ['Link' => $linkHeader, LinkParser::MARKER_HEADER => $marker];
+        $response = $this->createStub(HttpResponse::class);
+        $response->method('getHeader')->willReturnCallback(
+            static function (string $name) use (&$headers): \ArrayIterator|GenericHeader|false {
+                $value = $headers[$name] ?? false;
+                if (is_array($value)) {
+                    return new \ArrayIterator(array_map(
+                        static fn (string $line): GenericHeader => new GenericHeader($name, $line),
+                        $value
+                    ));
+                }
+
+                return $value === false ? false : new GenericHeader($name, $value);
+            }
+        );
+        $response->method('clearHeader')->willReturnCallback(
+            static function (string $name) use (&$headers, $response): HttpResponse {
+                unset($headers[$name]);
+                return $response;
+            }
+        );
+        $response->method('setHeader')->willReturnCallback(
+            static function (string $name, string $value, bool $replace) use (&$headers, $response): HttpResponse {
+                self::assertTrue($replace);
+                $headers[$name] = $value;
+                return $response;
+            }
+        );
+        $parser = $this->createMock(LinkParser::class);
+        $parser->expects($this->never())->method('parse');
+
+        $this->getPlugin($parser, enabled: $enabled, useCookie: $useCookie, cookie: $cookie)
+            ->beforeSendResponse($response);
+
+        self::assertArrayNotHasKey(LinkParser::MARKER_HEADER, $headers);
+        self::assertSame($expectedLinkHeader, $headers['Link'] ?? false);
+    }
+
+    /**
+     * @return array<string, list<string|list<string>|bool|null>>
+     */
+    public static function markedResponses(): array
+    {
+        $combined = self::EXISTING_LINK . ', ' . self::ADDED_LINK;
+        $quoted = '</article>; rel="alternate"; title="English, UK"';
+        $uri = '</search?q=red,blue>; rel="alternate"';
+        $media = self::ADDED_LINK . '; media="screen, print"';
+        $escapedQuote = '<a.css>; title="x\", y"';
+        $escapedQuoteWithoutSpace = '<a.css>; title="x\",y"';
+        $appendedScript = ', </b.js>; rel=preload; as=script';
+
+        return [
+            'no cookie' => ['1', $combined, $combined, true, true, null],
+            'cookie support off' => ['1', $combined, $combined, true, false],
+            'cookie strips only appended links' => ['1', $combined, self::EXISTING_LINK],
+            'all links were appended' => ['2', self::ADDED_LINK . ', ' . $media, false],
+            'commas in media parameters' => ['1', self::EXISTING_LINK . ', ' . $media, self::EXISTING_LINK],
+            'commas in quoted parameters and URIs' => [
+                '1',
+                $quoted . ', ' . $uri . ', ' . self::ADDED_LINK,
+                $quoted . ', ' . $uri,
+            ],
+            'comma after an escaped quote' => ['1', $escapedQuote . $appendedScript, $escapedQuote],
+            'comma after an escaped quote without a space' => [
+                '1',
+                $escapedQuoteWithoutSpace . $appendedScript,
+                $escapedQuoteWithoutSpace,
+            ],
+            'multiple header objects' => ['2', [$combined, $media], self::EXISTING_LINK],
+            'zero marker' => ['0', $combined, $combined],
+            'non-numeric marker' => ['abc', $combined, $combined],
+            'negative marker' => ['-1', $combined, $combined],
+            'module disabled' => ['1', $combined, $combined, false],
+        ];
+    }
+
+    public function testUnmarkedResponseIsParsedAndTheNewMarkerIsRemoved(): void
+    {
+        $calls = new \ArrayObject();
+        $response = $this->createMock(HttpResponse::class);
+        $response->method('getContent')->willReturn(self::HTML);
+        $response->method('getHeader')->willReturn(false);
+        $response->expects($this->once())->method('clearHeader')->with(LinkParser::MARKER_HEADER)
+            ->willReturnCallback(static function () use ($calls, $response): HttpResponse {
+                $calls->append('clearHeader');
+                return $response;
+            });
+        $parser = $this->createMock(LinkParser::class);
+        $parser->expects($this->once())->method('parse')->with($response)
+            ->willReturnCallback(static function () use ($calls): void {
+                $calls->append('parse');
+            });
+
+        $this->getPlugin($parser)->beforeSendResponse($response);
+
+        self::assertSame(['parse', 'clearHeader'], $calls->getArrayCopy());
+    }
+
     private function assertParsed(
         bool $expected,
         HttpResponse $response,
@@ -196,6 +318,7 @@ class ResponsePluginTest extends TestCase
             $config,
             $request,
             $cookieManager,
+            new ResponseChecker($config),
             $linkParser,
             $logger ?? $this->createStub(LoggerInterface::class)
         );

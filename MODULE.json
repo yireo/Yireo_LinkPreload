@@ -38,12 +38,17 @@
             "path": "system/yireo_linkpreload/max_header_length",
             "label": "Yireo LinkPreload > Maximum Header Length",
             "description": ""
+        },
+        {
+            "path": "system/yireo_linkpreload/log_dropped_links",
+            "label": "Yireo LinkPreload > Log Dropped Links",
+            "description": ""
         }
     ],
     "tests": {
-        "unit": 91,
-        "integration": 43,
-        "functional": 26
+        "unit": 106,
+        "integration": 47,
+        "functional": 31
     },
     "module_name": "Yireo_LinkPreload",
     "composer_name": "yireo/magento2-linkpreload",

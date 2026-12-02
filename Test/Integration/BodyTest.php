@@ -28,31 +28,6 @@ class BodyTest extends AbstractTestCase
         $this->assertDoesNotMatchRegularExpression('#<link rel="preload"[^>]*css/print\.css#', $body);
     }
 
-    /**
-     * @magentoAppArea frontend
-     * @magentoAdminConfigFixture system/yireo_linkpreload/enabled 1
-     * @magentoCache full_page enabled
-     * @magentoDbIsolation enabled
-     * @magentoAppIsolation enabled
-     */
-    public function testIfLinkHeadersExistsWhenModuleIsEnabledAndWithFullPageCache()
-    {
-        if (constant('TESTS_CLEANUP') === 'disabled') {
-            $this->markTestSkipped('Test does not work with TESTS_CLEANUP disabled');
-        }
-
-        $this->assertEnabledValue(1);
-        $this->dispatch('/');
-        /** @var Http $response */
-        $response = $this->getResponse();
-        $body = (string)$response->getBody();
-        $this->assertNotEmpty($body);
-
-        foreach ((new LinkDataProvider())->getLinks() as $link) {
-            $this->assertBodyContainsLink($link[0], $link[1], $body);
-        }
-    }
-
     private function assertBodyContainsLink(string $type, string $uri, string $body)
     {
         preg_match_all('#<link(.*)rel="preload"(.*)>#', $body, $matches);

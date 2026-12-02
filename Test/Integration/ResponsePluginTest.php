@@ -29,6 +29,7 @@ class ResponsePluginTest extends TestCase
 
         $this->assertStringContainsString('/static/a.js', $this->getLinkHeader($response));
         $this->assertStringContainsString('rel="preload"', (string)$response->getBody());
+        $this->assertFalse($response->getHeader(LinkParser::MARKER_HEADER));
     }
 
     /**
