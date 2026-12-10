@@ -4,6 +4,7 @@ namespace Yireo\LinkPreload\Config;
 
 use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\Module\ModuleListInterface;
+use Magento\Store\Model\ScopeInterface;
 
 /***
  * Class Config
@@ -38,7 +39,7 @@ class Config
      */
     public function enabled(): bool
     {
-        return (bool)$this->scopeConfig->getValue('system/yireo_linkpreload/enabled');
+        return (bool)$this->scopeConfig->getValue('system/yireo_linkpreload/enabled', ScopeInterface::SCOPE_STORE);
     }
 
     /**
@@ -46,7 +47,7 @@ class Config
      */
     public function useCookie(): bool
     {
-        return (bool)$this->scopeConfig->getValue('system/yireo_linkpreload/use_cookie');
+        return (bool)$this->scopeConfig->getValue('system/yireo_linkpreload/use_cookie', ScopeInterface::SCOPE_STORE);
     }
 
     /**
@@ -58,7 +59,7 @@ class Config
             return true;
         }
 
-        return (bool)$this->scopeConfig->getValue('system/yireo_linkpreload/skip_images');
+        return (bool)$this->scopeConfig->getValue('system/yireo_linkpreload/skip_images', ScopeInterface::SCOPE_STORE);
     }
 
     /**
@@ -75,7 +76,7 @@ class Config
      */
     public function isCriticalEnabled(): bool
     {
-        return (bool)$this->scopeConfig->getValue('dev/css/use_css_critical_path');
+        return (bool)$this->scopeConfig->getValue('dev/css/use_css_critical_path', ScopeInterface::SCOPE_STORE);
     }
 
     /**
@@ -83,7 +84,10 @@ class Config
      */
     public function getMaxLinks(): int
     {
-        return max(0, (int)$this->scopeConfig->getValue('system/yireo_linkpreload/max_links'));
+        return max(0, (int)$this->scopeConfig->getValue(
+            'system/yireo_linkpreload/max_links',
+            ScopeInterface::SCOPE_STORE
+        ));
     }
 
     /**
@@ -91,7 +95,10 @@ class Config
      */
     public function getMaxHeaderLength(): int
     {
-        return max(0, (int)$this->scopeConfig->getValue('system/yireo_linkpreload/max_header_length'));
+        return max(0, (int)$this->scopeConfig->getValue(
+            'system/yireo_linkpreload/max_header_length',
+            ScopeInterface::SCOPE_STORE
+        ));
     }
 
     /**
@@ -99,6 +106,9 @@ class Config
      */
     public function logDroppedLinks(): bool
     {
-        return (bool)$this->scopeConfig->getValue('system/yireo_linkpreload/log_dropped_links');
+        return (bool)$this->scopeConfig->getValue(
+            'system/yireo_linkpreload/log_dropped_links',
+            ScopeInterface::SCOPE_STORE
+        );
     }
 }

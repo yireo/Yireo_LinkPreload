@@ -3,6 +3,7 @@
 namespace Yireo\LinkPreload\Test\Integration;
 
 use Magento\Framework\App\Config\ScopeConfigInterface;
+use Magento\Store\Model\ScopeInterface;
 use Magento\TestFramework\TestCase\AbstractController;
 
 class AbstractTestCase extends AbstractController
@@ -11,6 +12,9 @@ class AbstractTestCase extends AbstractController
     {
         /** @var ScopeConfigInterface $scopeConfig */
         $scopeConfig = $this->_objectManager->get(ScopeConfigInterface::class);
-        $this->assertEquals($expectedValue, $scopeConfig->getValue('system/yireo_linkpreload/enabled'));
+        $this->assertEquals(
+            $expectedValue,
+            $scopeConfig->getValue('system/yireo_linkpreload/enabled', ScopeInterface::SCOPE_STORE)
+        );
     }
 }

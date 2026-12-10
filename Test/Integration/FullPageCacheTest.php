@@ -50,7 +50,9 @@ class FullPageCacheTest extends AbstractController
     /**
      * @magentoAdminConfigFixture system/full_page_cache/caching_application 1
      * @magentoAdminConfigFixture system/yireo_linkpreload/enabled 1
+     * @magentoConfigFixture current_store system/yireo_linkpreload/enabled 1
      * @magentoAdminConfigFixture system/yireo_linkpreload/use_cookie 0
+     * @magentoConfigFixture current_store system/yireo_linkpreload/use_cookie 0
      */
     public function testCacheHitKeepsLayoutPreloadsWithoutDuplicatingBodyTags(): void
     {
@@ -70,7 +72,9 @@ class FullPageCacheTest extends AbstractController
     /**
      * @magentoAdminConfigFixture system/full_page_cache/caching_application 1
      * @magentoAdminConfigFixture system/yireo_linkpreload/enabled 1
+     * @magentoConfigFixture current_store system/yireo_linkpreload/enabled 1
      * @magentoAdminConfigFixture system/yireo_linkpreload/use_cookie 1
+     * @magentoConfigFixture current_store system/yireo_linkpreload/use_cookie 1
      */
     public function testCookieSuppressesCachedLinkHeadersButKeepsBodyPreloads(): void
     {
@@ -97,7 +101,9 @@ class FullPageCacheTest extends AbstractController
     /**
      * @magentoAdminConfigFixture system/full_page_cache/caching_application 1
      * @magentoAdminConfigFixture system/yireo_linkpreload/enabled 1
+     * @magentoConfigFixture current_store system/yireo_linkpreload/enabled 1
      * @magentoAdminConfigFixture system/yireo_linkpreload/use_cookie 0
+     * @magentoConfigFixture current_store system/yireo_linkpreload/use_cookie 0
      */
     public function testAjaxRequestWarmsCacheWithLayoutPreloads(): void
     {

@@ -9,6 +9,7 @@ class BodyTest extends AbstractTestCase
     /**
      * @magentoAppArea frontend
      * @magentoAdminConfigFixture system/yireo_linkpreload/enabled 1
+     * @magentoConfigFixture current_store system/yireo_linkpreload/enabled 1
      */
     public function testIfLinkHeadersExistsWhenModuleIsEnabled()
     {

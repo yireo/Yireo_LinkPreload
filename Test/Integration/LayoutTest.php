@@ -13,6 +13,7 @@ class LayoutTest extends AbstractTestCase
      * @magentoAppArea frontend
      * @magentoAppIsolation enabled
      * @magentoAdminConfigFixture system/yireo_linkpreload/enabled 1
+     * @magentoConfigFixture current_store system/yireo_linkpreload/enabled 1
      */
     public function testLinkPreloadBlockContainsDefaultScripts()
     {
@@ -30,6 +31,7 @@ class LayoutTest extends AbstractTestCase
      * @magentoAppArea frontend
      * @magentoAppIsolation enabled
      * @magentoAdminConfigFixture system/yireo_linkpreload/enabled 1
+     * @magentoConfigFixture current_store system/yireo_linkpreload/enabled 1
      * @magentoConfigFixture current_store system/yireo_linkpreload/use_cookie 1
      */
     public function testCookieScriptIsAddedWhenCookieIsUsed()
@@ -44,6 +46,7 @@ class LayoutTest extends AbstractTestCase
      * @magentoAppArea frontend
      * @magentoAppIsolation enabled
      * @magentoAdminConfigFixture system/yireo_linkpreload/enabled 1
+     * @magentoConfigFixture current_store system/yireo_linkpreload/enabled 1
      * @magentoConfigFixture current_store system/yireo_linkpreload/use_cookie 0
      */
     public function testCookieScriptIsNotAddedWhenCookieIsNotUsed()
@@ -58,6 +61,7 @@ class LayoutTest extends AbstractTestCase
      * @magentoAppArea frontend
      * @magentoAppIsolation enabled
      * @magentoAdminConfigFixture system/yireo_linkpreload/enabled 1
+     * @magentoConfigFixture current_store system/yireo_linkpreload/enabled 1
      * @magentoConfigFixture current_store system/yireo_linkpreload/use_cookie 1
      */
     public function testHyvaHandleReplacesLumaScriptsAndCookieScript()
@@ -96,6 +100,7 @@ class LayoutTest extends AbstractTestCase
      * @magentoAppArea frontend
      * @magentoAppIsolation enabled
      * @magentoAdminConfigFixture system/yireo_linkpreload/enabled 1
+     * @magentoConfigFixture current_store system/yireo_linkpreload/enabled 1
      * @magentoConfigFixture current_store system/yireo_linkpreload/use_cookie 0
      */
     public function testHyvaCookieScriptIsNotAddedWhenCookieIsNotUsed()

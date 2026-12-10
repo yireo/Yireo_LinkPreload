@@ -22,6 +22,7 @@ class ResponsePluginTest extends TestCase
     /**
      * @magentoAppArea frontend
      * @magentoAdminConfigFixture system/yireo_linkpreload/enabled 1
+     * @magentoConfigFixture current_store system/yireo_linkpreload/enabled 1
      */
     public function testHtmlResponseIsModified()
     {
@@ -35,6 +36,7 @@ class ResponsePluginTest extends TestCase
     /**
      * @magentoAppArea frontend
      * @magentoAdminConfigFixture system/yireo_linkpreload/enabled 1
+     * @magentoConfigFixture current_store system/yireo_linkpreload/enabled 1
      */
     public function testHtmlResponseWithLeadingWhitespaceIsModified()
     {
@@ -46,6 +48,7 @@ class ResponsePluginTest extends TestCase
     /**
      * @magentoAppArea frontend
      * @magentoAdminConfigFixture system/yireo_linkpreload/enabled 1
+     * @magentoConfigFixture current_store system/yireo_linkpreload/enabled 1
      * @dataProvider getNonHtmlContentTypes
      */
     public function testNonHtmlContentTypeIsNotModified(string $contentType)
@@ -71,6 +74,7 @@ class ResponsePluginTest extends TestCase
     /**
      * @magentoAppArea frontend
      * @magentoAdminConfigFixture system/yireo_linkpreload/enabled 1
+     * @magentoConfigFixture current_store system/yireo_linkpreload/enabled 1
      * @dataProvider getPixelContentTypes
      */
     public function testBinaryPixelIsNotModified(?string $contentType)
@@ -95,6 +99,7 @@ class ResponsePluginTest extends TestCase
      * @magentoAppArea frontend
      * @magentoCache full_page enabled
      * @magentoAdminConfigFixture system/yireo_linkpreload/enabled 1
+     * @magentoConfigFixture current_store system/yireo_linkpreload/enabled 1
      */
     public function testLayoutlessResponseDoesNotBecomePublic()
     {
@@ -109,6 +114,7 @@ class ResponsePluginTest extends TestCase
      * @magentoAppIsolation enabled
      * @magentoCache full_page enabled
      * @magentoAdminConfigFixture system/yireo_linkpreload/enabled 1
+     * @magentoConfigFixture current_store system/yireo_linkpreload/enabled 1
      */
     public function testUnbuiltLayoutDoesNotMakeResponsePublic()
     {
@@ -124,6 +130,7 @@ class ResponsePluginTest extends TestCase
     /**
      * @magentoAppArea frontend
      * @magentoAdminConfigFixture system/yireo_linkpreload/enabled 1
+     * @magentoConfigFixture current_store system/yireo_linkpreload/enabled 1
      */
     public function testBodyWithEmbeddedDoctypeIsNotModified()
     {
@@ -137,6 +144,7 @@ class ResponsePluginTest extends TestCase
     /**
      * @magentoAppArea frontend
      * @magentoAdminConfigFixture system/yireo_linkpreload/enabled 1
+     * @magentoConfigFixture current_store system/yireo_linkpreload/enabled 1
      */
     public function testMaliciousUrlsDoNotBreakOrInjectHeaders()
     {
@@ -156,8 +164,11 @@ class ResponsePluginTest extends TestCase
     /**
      * @magentoAppArea frontend
      * @magentoAdminConfigFixture system/yireo_linkpreload/enabled 1
+     * @magentoConfigFixture current_store system/yireo_linkpreload/enabled 1
      * @magentoAdminConfigFixture system/yireo_linkpreload/max_links 2
+     * @magentoConfigFixture current_store system/yireo_linkpreload/max_links 2
      * @magentoAdminConfigFixture system/yireo_linkpreload/max_header_length 0
+     * @magentoConfigFixture current_store system/yireo_linkpreload/max_header_length 0
      */
     public function testMaximumNumberOfLinksIsApplied()
     {
@@ -170,8 +181,11 @@ class ResponsePluginTest extends TestCase
     /**
      * @magentoAppArea frontend
      * @magentoAdminConfigFixture system/yireo_linkpreload/enabled 1
+     * @magentoConfigFixture current_store system/yireo_linkpreload/enabled 1
      * @magentoAdminConfigFixture system/yireo_linkpreload/max_links 0
+     * @magentoConfigFixture current_store system/yireo_linkpreload/max_links 0
      * @magentoAdminConfigFixture system/yireo_linkpreload/max_header_length 60
+     * @magentoConfigFixture current_store system/yireo_linkpreload/max_header_length 60
      */
     public function testMaximumHeaderLengthIsApplied()
     {
@@ -184,9 +198,13 @@ class ResponsePluginTest extends TestCase
     /**
      * @magentoAppArea frontend
      * @magentoAdminConfigFixture system/yireo_linkpreload/enabled 1
+     * @magentoConfigFixture current_store system/yireo_linkpreload/enabled 1
      * @magentoAdminConfigFixture system/yireo_linkpreload/max_links 1
+     * @magentoConfigFixture current_store system/yireo_linkpreload/max_links 1
      * @magentoAdminConfigFixture system/yireo_linkpreload/max_header_length 0
+     * @magentoConfigFixture current_store system/yireo_linkpreload/max_header_length 0
      * @magentoAdminConfigFixture system/yireo_linkpreload/log_dropped_links 1
+     * @magentoConfigFixture current_store system/yireo_linkpreload/log_dropped_links 1
      */
     public function testDroppedLinksAreLogged()
     {
@@ -204,8 +222,11 @@ class ResponsePluginTest extends TestCase
     /**
      * @magentoAppArea frontend
      * @magentoAdminConfigFixture system/yireo_linkpreload/enabled 1
+     * @magentoConfigFixture current_store system/yireo_linkpreload/enabled 1
      * @magentoAdminConfigFixture system/yireo_linkpreload/max_links 1
+     * @magentoConfigFixture current_store system/yireo_linkpreload/max_links 1
      * @magentoAdminConfigFixture system/yireo_linkpreload/max_header_length 0
+     * @magentoConfigFixture current_store system/yireo_linkpreload/max_header_length 0
      */
     public function testDroppedLinksAreNotLoggedByDefault()
     {
@@ -221,6 +242,7 @@ class ResponsePluginTest extends TestCase
     /**
      * @magentoAppArea frontend
      * @magentoAdminConfigFixture system/yireo_linkpreload/enabled 0
+     * @magentoConfigFixture current_store system/yireo_linkpreload/enabled 0
      */
     public function testDisabledModuleDoesNotModifyResponse()
     {
@@ -234,6 +256,7 @@ class ResponsePluginTest extends TestCase
     /**
      * @magentoAppArea frontend
      * @magentoAdminConfigFixture system/yireo_linkpreload/enabled 1
+     * @magentoConfigFixture current_store system/yireo_linkpreload/enabled 1
      */
     public function testRedirectIsNotModified()
     {
@@ -248,6 +271,7 @@ class ResponsePluginTest extends TestCase
      * @magentoAppArea frontend
      * @magentoAppIsolation enabled
      * @magentoAdminConfigFixture system/yireo_linkpreload/enabled 1
+     * @magentoConfigFixture current_store system/yireo_linkpreload/enabled 1
      */
     public function testAjaxRequestIsNotModified()
     {
@@ -264,7 +288,9 @@ class ResponsePluginTest extends TestCase
      * @magentoAppArea frontend
      * @magentoAppIsolation enabled
      * @magentoAdminConfigFixture system/yireo_linkpreload/enabled 1
+     * @magentoConfigFixture current_store system/yireo_linkpreload/enabled 1
      * @magentoAdminConfigFixture system/yireo_linkpreload/use_cookie 1
+     * @magentoConfigFixture current_store system/yireo_linkpreload/use_cookie 1
      */
     public function testResponseIsNotModifiedWhenCookieIsSet()
     {
@@ -285,7 +311,9 @@ class ResponsePluginTest extends TestCase
      * @magentoAppArea frontend
      * @magentoAppIsolation enabled
      * @magentoAdminConfigFixture system/yireo_linkpreload/enabled 1
+     * @magentoConfigFixture current_store system/yireo_linkpreload/enabled 1
      * @magentoAdminConfigFixture system/yireo_linkpreload/use_cookie 1
+     * @magentoConfigFixture current_store system/yireo_linkpreload/use_cookie 1
      */
     public function testResponseIsModifiedWhenCookieIsMissing()
     {
@@ -298,6 +326,7 @@ class ResponsePluginTest extends TestCase
     /**
      * @magentoAppArea frontend
      * @magentoAdminConfigFixture system/yireo_linkpreload/enabled 1
+     * @magentoConfigFixture current_store system/yireo_linkpreload/enabled 1
      */
     public function testExistingLinkHeaderIsKept()
     {
@@ -315,7 +344,9 @@ class ResponsePluginTest extends TestCase
     /**
      * @magentoAppArea frontend
      * @magentoAdminConfigFixture system/yireo_linkpreload/enabled 1
+     * @magentoConfigFixture current_store system/yireo_linkpreload/enabled 1
      * @magentoAdminConfigFixture dev/css/use_css_critical_path 1
+     * @magentoConfigFixture current_store dev/css/use_css_critical_path 1
      */
     public function testStylesheetsAreSkippedWhenCriticalCssIsEnabled()
     {
@@ -328,7 +359,9 @@ class ResponsePluginTest extends TestCase
     /**
      * @magentoAppArea frontend
      * @magentoAdminConfigFixture system/yireo_linkpreload/enabled 1
+     * @magentoConfigFixture current_store system/yireo_linkpreload/enabled 1
      * @magentoAdminConfigFixture dev/css/use_css_critical_path 0
+     * @magentoConfigFixture current_store dev/css/use_css_critical_path 0
      */
     public function testStylesheetsAreAddedWhenCriticalCssIsDisabled()
     {
@@ -340,7 +373,9 @@ class ResponsePluginTest extends TestCase
     /**
      * @magentoAppArea frontend
      * @magentoAdminConfigFixture system/yireo_linkpreload/enabled 1
+     * @magentoConfigFixture current_store system/yireo_linkpreload/enabled 1
      * @magentoAdminConfigFixture system/yireo_linkpreload/skip_images 0
+     * @magentoConfigFixture current_store system/yireo_linkpreload/skip_images 0
      */
     public function testImagesAreAddedWhenNotSkipped()
     {
@@ -356,7 +391,9 @@ class ResponsePluginTest extends TestCase
     /**
      * @magentoAppArea frontend
      * @magentoAdminConfigFixture system/yireo_linkpreload/enabled 1
+     * @magentoConfigFixture current_store system/yireo_linkpreload/enabled 1
      * @magentoAdminConfigFixture system/yireo_linkpreload/skip_images 1
+     * @magentoConfigFixture current_store system/yireo_linkpreload/skip_images 1
      */
     public function testImagesAreSkippedByDefault()
     {

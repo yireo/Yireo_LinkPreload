@@ -10,6 +10,7 @@ class HeaderTest extends AbstractTestCase
     /**
      * @magentoAppArea frontend
      * @magentoAdminConfigFixture system/yireo_linkpreload/enabled 1
+     * @magentoConfigFixture current_store system/yireo_linkpreload/enabled 1
      */
     public function testIfLinkHeadersExistsWhenModuleIsEnabled()
     {
@@ -24,6 +25,7 @@ class HeaderTest extends AbstractTestCase
     /**
      * @magentoAppArea frontend
      * @magentoAdminConfigFixture system/yireo_linkpreload/enabled 1
+     * @magentoConfigFixture current_store system/yireo_linkpreload/enabled 1
      */
     public function testIfStylesheetMediaIsRespected()
     {
@@ -38,6 +40,7 @@ class HeaderTest extends AbstractTestCase
     /**
      * @magentoAppArea frontend
      * @magentoAdminConfigFixture system/yireo_linkpreload/enabled 0
+     * @magentoConfigFixture current_store system/yireo_linkpreload/enabled 0
      */
     public function testIfLinkHeadersExistsWhenModuleIsDisabled()
     {
