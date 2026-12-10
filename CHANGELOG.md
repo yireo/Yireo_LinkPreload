@@ -6,6 +6,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.0] - 10 December 2026
+### Added
+- Option to log links that were dropped from the Link header because of Maximum Links or Maximum Header Length (disabled by default)
+- README documentation on tuning nginx and Varnish header buffers
+
+### Fixed
+- Layoutless responses (e.g. raw/binary responses such as tracker pixels) no longer trigger a layout build that made them public and cacheable (#37)
+
 ## [1.5.1] - 02 December 2026
 ### Fixed
 - Cover ajax warm-up of the full page cache
