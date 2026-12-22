@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.1] - 22 December 2026
+### Fixed
+- Module settings are now read in store view scope, so values configured per store view or website are respected
+
 ## [1.6.0] - 10 December 2026
 ### Added
 - Option to log links that were dropped from the Link header because of Maximum Links or Maximum Header Length (disabled by default)
